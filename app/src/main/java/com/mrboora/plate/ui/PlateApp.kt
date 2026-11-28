@@ -100,6 +100,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val currentKg = vm.currentWeight.collectAsStateWithLifecycle().value ?: profile.weightKg
     val waterContainers by vm.waterContainers.collectAsStateWithLifecycle()
     val units by vm.units.collectAsStateWithLifecycle()
+    val requests by vm.requests.collectAsStateWithLifecycle()
     val todayMeals by vm.todayEntries.collectAsStateWithLifecycle()
     val workoutsByDay by vm.workoutsByDay.collectAsStateWithLifecycle()
     val todayWater by vm.todayWaterMl.collectAsStateWithLifecycle()
@@ -328,6 +329,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onEdit = { nav.navigate("edit") },
                     onReset = vm::resetAll,
                     onUnits = vm::setUnits,
+                    requests = requests, requestFood = vm::requestFood, onLogRequest = { r, f -> vm.logRequest(r, f) }, onCheckRequests = { vm.checkRequestsNow() },
                     onCleanInstallers = {
                         runCatching { pickInstallers.launch(arrayOf("application/vnd.android.package-archive")) }
                             .onFailure { scope.launch { snackbar.showSnackbar("No file manager found to pick the files.") } }

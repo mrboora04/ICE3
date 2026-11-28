@@ -90,7 +90,7 @@ object MenuUpdates {
         }
         prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
         val found = fulfilled(Requests.all(context), rows)
-        Requests.markDone(context, found.map { it.id }.toSet())
+        Requests.markAdded(context, found.associate { r -> r.id to (matchRow(r, rows)?.let { "${it.brand}\t${it.name}" } ?: "") })
         // If Plate may not show notifications, the app says it next time it's opened instead.
         if (found.isNotEmpty() && !canNotify(context)) {
             val unseen = prefs.getStringSet("unseen", emptySet()).orEmpty() + found.map { it.label }
@@ -112,6 +112,12 @@ object MenuUpdates {
 
     private fun canNotify(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** The menu row a request became, if any (homemade dishes have none). */
+    fun matchRow(r: FoodRequest, rows: List<FoodItem>): FoodItem? = if (r.terms.isEmpty()) null else rows.firstOrNull { row ->
+        val words = Spelling.words("${row.brand} ${row.name}").toSet()
+        r.terms.all { t -> words.any { Spelling.close(t, it) } }
+    }
 
     /** Pending requests whose words all appear in some restaurant row (chain + item). */
     fun fulfilled(requests: List<FoodRequest>, rows: List<FoodItem>): List<FoodRequest> {

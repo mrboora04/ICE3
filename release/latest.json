@@ -1,11 +1,11 @@
 {
-  "versionCode": 60,
-  "versionName": "2.15.16",
+  "versionCode": 61,
+  "versionName": "2.15.17",
   "notes": [
     "Request any food, not just restaurant items: the food comes first, the restaurant only if there is one",
     "Home-cooked dish builder: sabji, curry, keema, stew… in your own words",
     "Requests are checked every hour and when you open Plate"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "095404e45369f48654eba2b9ff053b1f42606da1fd3bfb647a816e4bd43ea27b"
+  "sha256": "710b4c34cb452afb459034708f663dbd4268e73d33d783291ab42108abeeea0a"
 }

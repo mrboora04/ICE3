@@ -533,6 +533,18 @@ class ScreenshotTest {
     // Design preview: Add food sorted into scan · make it yourself · restaurants · food groups (not in the app yet).
     @Test fun addFoodTopPreviewDark() = shot("preview_add_food_top_dark", dark = true) { com.mrboora.plate.preview.AddFoodTopPreview() }
 
+    /** Profile → Your requests: waiting, added, logged; each opens a small pop-up. */
+    @Test @Config(qualifiers = "w411dp-h3200dp-xxhdpi") fun requestsCard() = shot("requests_card") {
+        ProfileScreen(
+            profile, targets, current, weights.first().kg, pad, {}, {},
+            requests = listOf(
+                com.mrboora.plate.data.FoodRequest(3, "Osmow's", "mango lassi", 3, false),
+                com.mrboora.plate.data.FoodRequest(2, "", "banana skin", 2, true, addedAs = "Ingredients\tBanana Skin"),
+                com.mrboora.plate.data.FoodRequest(1, "Tim Hortons", "iced capp", 1, true, addedAs = "Tim Hortons\tIced Capp", logged = true),
+            ),
+        )
+    }
+
     @Test fun onboarding() = shot("onboarding") { OnboardingScreen {} }
 }
 

@@ -65,6 +65,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             if (com.mrboora.plate.data.Requests.pending(app).isNotEmpty()) {
                 com.mrboora.plate.data.MenuUpdates.notify(app, com.mrboora.plate.data.MenuUpdates.refresh(app))
                 if (com.mrboora.plate.data.Requests.pending(app).isEmpty()) com.mrboora.plate.data.MenuUpdates.stopWatching(app)
+                reloadRequests()
             }
             com.mrboora.plate.data.MenuUpdates.takeUnseen(app).takeIf { it.isNotEmpty() }?.let { added ->
                 _notice.value = "Added to Plate: " + added.joinToString(", ") + ". Search for it to log it."
@@ -87,10 +88,44 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         com.mrboora.plate.data.Spelling.suggest(query, v)
     }
 
+    /** The user's food requests, newest first, for the Profile list. */
+    private val _requests = MutableStateFlow(com.mrboora.plate.data.Requests.all(app).sortedByDescending { it.createdAt })
+    val requests: StateFlow<List<com.mrboora.plate.data.FoodRequest>> = _requests
+    fun reloadRequests() { _requests.value = com.mrboora.plate.data.Requests.all(getApplication()).sortedByDescending { it.createdAt } }
+
+    /** The food an added request became, with its real numbers (null while waiting, or for a homemade dish). */
+    suspend fun requestFood(r: com.mrboora.plate.data.FoodRequest): FoodItem? = withContext(Dispatchers.Default) {
+        val (brand, name) = r.addedAs.split('\t').let { if (it.size == 2) it[0] to it[1] else return@withContext null }
+        restaurants.menu(brand).firstOrNull { it.name == name }
+    }
+
+    /** "Log it" from a request's pop-up: one serving, today; the list shows it as logged. */
+    fun logRequest(r: com.mrboora.plate.data.FoodRequest, food: FoodItem) = viewModelScope.launch {
+        val grams = if (food.perItem) 1f else food.servingG
+        dao.addEntry(
+            FoodEntry(
+                day = today(), meal = Meal.forNow(), name = food.name, brand = food.brand, grams = grams,
+                unit = if (food.perItem) "item" else "g", portion = grams,
+                kcal = food.kcalFor(grams), protein = food.proteinFor(grams), carbs = food.carbsFor(grams), fat = food.fatFor(grams),
+            )
+        )
+        rememberFood(food)
+        com.mrboora.plate.data.Requests.markLogged(getApplication(), r.id)
+        reloadRequests()
+    }
+
+    /** "Check now" from a waiting request's pop-up. */
+    fun checkRequestsNow() = viewModelScope.launch {
+        val app = getApplication<Application>()
+        com.mrboora.plate.data.MenuUpdates.notify(app, com.mrboora.plate.data.MenuUpdates.refresh(app))
+        reloadRequests()
+    }
+
     fun saveRequest(restaurant: String, item: String, details: String = "") {
         val r = com.mrboora.plate.data.Requests.add(getApplication(), restaurant, item, details)
         // Check every hour until it arrives (only for requests the phone can recognise by itself).
         if (r.trackable) com.mrboora.plate.data.MenuUpdates.watch(getApplication())
+        reloadRequests()
     }
 
     suspend fun restaurantChains(): List<com.mrboora.plate.data.Chain> = withContext(Dispatchers.Default) { restaurants.chains() }

@@ -1,5 +1,6 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.SegmentedButton
 import com.mrboora.plate.ui.components.LocalUnits
 import com.mrboora.plate.data.Units
@@ -101,6 +102,11 @@ fun ProfileScreen(
     onCleanInstallers: (() -> Unit)? = null,
     /** Change kg/lb, cm/ft in, ml/fl oz. */
     onUnits: (Units.Prefs) -> Unit = {},
+    /** Food requests, newest first, with their pop-ups. */
+    requests: List<com.mrboora.plate.data.FoodRequest> = emptyList(),
+    requestFood: suspend (com.mrboora.plate.data.FoodRequest) -> com.mrboora.plate.data.FoodItem? = { null },
+    onLogRequest: (com.mrboora.plate.data.FoodRequest, com.mrboora.plate.data.FoodItem) -> Unit = { _, _ -> },
+    onCheckRequests: () -> Unit = {},
 ) {
     val c = Plate.colors
     val u = LocalUnits.current
@@ -200,6 +206,10 @@ fun ProfileScreen(
             }
         }
 
+        if (requests.isNotEmpty()) item {
+            RequestsCard(requests, requestFood, onLogRequest, onCheckRequests, Modifier.padding(horizontal = 16.dp))
+        }
+
         item { UnitsCard(u, onUnits, Modifier.padding(horizontal = 16.dp)) }
 
         item { extra() }
@@ -226,17 +236,6 @@ fun ProfileScreen(
                         val info = context.packageManager.getPackageInfo(context.packageName, 0)
                         "Plate ${info.versionName} · build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)}"
                     }.getOrNull()
-                }
-                // Food requests still waiting, and when Plate last looked for them.
-                val waiting = remember { com.mrboora.plate.data.Requests.pending(context) }
-                if (waiting.isNotEmpty()) {
-                    val checked = com.mrboora.plate.data.MenuUpdates.lastChecked(context)
-                    Text(
-                        "Waiting for: " + waiting.joinToString(" · ") { it.label } + "\n" +
-                            (if (checked > 0) "Checked every hour · last " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(checked)) else "Checked every hour"),
-                        style = MaterialTheme.typography.bodySmall, color = c.muted,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
                 }
                 if (version != null) {
                     Text(
@@ -391,3 +390,86 @@ private fun shareApp(context: android.content.Context) {
         .putExtra(android.content.Intent.EXTRA_TEXT, text)
     context.startActivity(android.content.Intent.createChooser(send, "Share Plate"))
 }
+
+/**
+ * The foods you asked for. Tapping one opens a small pop-up with its numbers and one thing to do
+ * (Log it, or Check now); confirming updates the row in place. Back or tapping outside changes nothing.
+ */
+@Composable
+private fun RequestsCard(
+    requests: List<com.mrboora.plate.data.FoodRequest>,
+    requestFood: suspend (com.mrboora.plate.data.FoodRequest) -> com.mrboora.plate.data.FoodItem?,
+    onLog: (com.mrboora.plate.data.FoodRequest, com.mrboora.plate.data.FoodItem) -> Unit,
+    onCheck: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Plate.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf<com.mrboora.plate.data.FoodRequest?>(null) }
+    PlateCard(modifier) {
+        Eyebrow("Your requests")
+        Spacer(Modifier.height(4.dp))
+        requests.take(10).forEach { r ->
+            Row(
+                Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { open = r }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(r.label.ifBlank { "Request" }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val (word, color) = when {
+                    r.logged -> "Logged ✓" to c.good
+                    r.done -> "Added ✓" to c.accent
+                    r.trackable -> "Waiting" to c.muted
+                    else -> "Sent" to c.muted
+                }
+                Text(word, style = MaterialTheme.typography.labelLarge, color = color)
+            }
+        }
+    }
+    open?.let { r ->
+        // The one surface that opens: the food's numbers and its single action.
+        val food = androidx.compose.runtime.produceState<com.mrboora.plate.data.FoodItem?>(null, r) { value = requestFood(r) }.value
+        val checked = com.mrboora.plate.data.MenuUpdates.lastChecked(context)
+        AlertDialog(
+            onDismissRequest = { open = null },
+            title = { Text(food?.name ?: r.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when {
+                        food != null -> {
+                            if (food.brand.isNotBlank()) Text(food.brand, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                            val g = if (food.perItem) 1f else food.servingG
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("${if (food.isEstimate) "≈" else ""}${food.kcalFor(g).roundToInt()}", style = PosterType.number)
+                                Text(" KCAL", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
+                            }
+                            Text(
+                                "P ${food.proteinFor(g).roundToInt()} g · C ${food.carbsFor(g).roundToInt()} g · F ${food.fatFor(g).roundToInt()} g · " +
+                                    (if (food.perItem) food.servingLabel else "${food.servingLabel.ifBlank { "1 serving" }} (${g.roundToInt()} g)") +
+                                    if (food.isEstimate) " · estimate" else "",
+                                style = MaterialTheme.typography.bodySmall, color = c.muted,
+                            )
+                            if (r.logged) Text("Logged. You can log it again any time.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        }
+                        r.done -> Text("It's made in Plate's Homemade builder: in Add food, type “${r.label}”.", style = MaterialTheme.typography.bodyMedium)
+                        r.trackable -> Text(
+                            "Not in Plate yet. Plate checks every hour" +
+                                (if (checked > 0) ", last at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(checked)) else "") +
+                                ", and tells you when it's in.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        else -> Text("Sent by email. It'll show up in search once it's added.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    food != null -> TextButton({ onLog(r, food); open = null }) { Text("Log it") }
+                    !r.done && r.trackable -> TextButton({ onCheck(); open = null }) { Text("Check now") }
+                    else -> TextButton({ open = null }) { Text("OK") }
+                }
+            },
+        )
+    }
+}
+

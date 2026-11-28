@@ -1,0 +1,88 @@
+package com.mrboora.plate
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.mrboora.plate.data.FoodItem
+import com.mrboora.plate.data.FoodRequest
+import com.mrboora.plate.data.Nutrition
+import com.mrboora.plate.data.Profile
+import com.mrboora.plate.data.Sex
+import com.mrboora.plate.ui.screens.ProfileScreen
+import com.mrboora.plate.ui.theme.PlateTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Profile → Your requests: tap one → a pop-up with its numbers and one action; confirming updates the row in place. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h4000dp-xxhdpi")
+class RequestsPopupTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val skin = FoodItem("Banana Skin", brand = "Ingredients", kcal100 = 70f, protein100 = 1.3f, carbs100 = 18.7f, fat100 = 0.3f,
+        servingG = 30f, servingLabel = "1 skin (medium)")
+    private val profile = Profile(name = "V", sex = Sex.MALE, age = 27, heightCm = 175f, weightKg = 80f, goalWeightKg = 74f,
+        activity = com.mrboora.plate.data.Activity.LIGHT, goal = com.mrboora.plate.data.Goal.LOSE, paceKgPerWeek = 0.5f)
+
+    @Test fun addedRequestLogsFromItsPopupAndTheRowUpdates() {
+        var list by mutableStateOf(listOf(
+            FoodRequest(1, "", "banana skin", 1, true, addedAs = "Ingredients\tBanana Skin"),
+            FoodRequest(2, "Osmow's", "mango lassi", 2, false),
+        ))
+        var logged: Pair<FoodRequest, FoodItem>? = null
+        rule.setContent {
+            PlateTheme {
+                ProfileScreen(
+                    profile, Nutrition.targets(profile), 80f, 80f, PaddingValues(), {}, {},
+                    requests = list, requestFood = { r -> if (r.addedAs.isNotBlank()) skin else null },
+                    onLogRequest = { r, f -> logged = r to f; list = list.map { if (it.id == r.id) it.copy(logged = true) else it } },
+                )
+            }
+        }
+        rule.onNodeWithText("Added ✓").performScrollTo()
+        rule.onNodeWithText("Waiting").assertExists()
+        // Tap the added one: its numbers and one action.
+        rule.onNodeWithText("banana skin").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("KCAL", substring = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithText("Log it").performClick()
+        rule.waitForIdle()
+        // Logged one serving of the food it became; the pop-up closed; the row changed in place.
+        assertEquals("Banana Skin", logged?.second?.name)
+        assertTrue(rule.onAllNodesWithText("Log it").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Logged ✓").assertExists()
+    }
+
+    @Test fun dismissingChangesNothing() {
+        var logged = false
+        rule.setContent {
+            PlateTheme {
+                ProfileScreen(
+                    profile, Nutrition.targets(profile), 80f, 80f, PaddingValues(), {}, {},
+                    requests = listOf(FoodRequest(1, "", "banana skin", 1, true, addedAs = "Ingredients\tBanana Skin")),
+                    requestFood = { skin }, onLogRequest = { _, _ -> logged = true },
+                )
+            }
+        }
+        rule.onNodeWithText("banana skin").performScrollTo().performClick()
+        rule.waitForIdle()
+        // Back, pressed on the pop-up itself.
+        rule.runOnUiThread { @Suppress("DEPRECATION") org.robolectric.shadows.ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Log it").fetchSemanticsNodes().isEmpty())
+        assertEquals(false, logged)
+        rule.onNodeWithText("Added ✓").assertExists()
+    }
+}

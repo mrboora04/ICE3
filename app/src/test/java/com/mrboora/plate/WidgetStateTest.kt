@@ -116,4 +116,18 @@ class WidgetStateTest {
         assertTrue(com.mrboora.plate.data.Requests.pending(ctx).isEmpty())
         assertTrue(com.mrboora.plate.data.MenuUpdates.lastChecked(ctx) > 0)
     }
+
+    @Test
+    fun aRequestRemembersTheFoodItBecameAndWhenItWasLogged() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val R = com.mrboora.plate.data.Requests
+        val r = R.add(ctx, "", "banana skin")
+        val row = com.mrboora.plate.data.FoodItem("Banana Skin", brand = "Ingredients", kcal100 = 70f, protein100 = 1f, carbs100 = 19f, fat100 = 0.3f)
+        assertEquals(row, com.mrboora.plate.data.MenuUpdates.matchRow(r, listOf(row)))
+        R.markAdded(ctx, mapOf(r.id to "Ingredients\tBanana Skin"))
+        R.markLogged(ctx, r.id)
+        val back = R.all(ctx).first { it.id == r.id }
+        assertTrue(back.done && back.logged)
+        assertEquals("Ingredients\tBanana Skin", back.addedAs)
+    }
 }

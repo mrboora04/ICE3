@@ -13,6 +13,10 @@ data class FoodRequest(
     val done: Boolean,
     /** Anything specific they wrote ("the large one, with oat milk"); goes in the email. */
     val details: String = "",
+    /** The menu row it turned into ("Ingredients\tBanana Skin"), once added; blank for homemade dishes. */
+    val addedAs: String = "",
+    /** Logged from its pop-up on Profile. */
+    val logged: Boolean = false,
 ) {
     val label: String get() = listOf(restaurant, item).filter { it.isNotBlank() }.joinToString(" – ").ifBlank { details.take(40) }
 
@@ -41,7 +45,10 @@ object Requests {
         val arr = runCatching { JSONArray(prefs(c).getString(KEY, "[]")) }.getOrElse { JSONArray() }
         return (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let {
-                FoodRequest(it.optLong("id"), it.optString("restaurant"), it.optString("item"), it.optLong("at"), it.optBoolean("done"), it.optString("details"))
+                FoodRequest(
+                    it.optLong("id"), it.optString("restaurant"), it.optString("item"), it.optLong("at"), it.optBoolean("done"),
+                    it.optString("details"), it.optString("added"), it.optBoolean("logged"),
+                )
             }
         }
     }
@@ -49,7 +56,7 @@ object Requests {
     private fun save(c: Context, list: List<FoodRequest>) {
         val arr = JSONArray()
         list.forEach {
-            arr.put(JSONObject().put("id", it.id).put("restaurant", it.restaurant).put("item", it.item).put("at", it.createdAt).put("done", it.done).put("details", it.details))
+            arr.put(JSONObject().put("id", it.id).put("restaurant", it.restaurant).put("item", it.item).put("at", it.createdAt).put("done", it.done).put("details", it.details).put("added", it.addedAs).put("logged", it.logged))
         }
         prefs(c).edit().putString(KEY, arr.toString()).apply()
     }
@@ -71,8 +78,13 @@ object Requests {
         return r
     }
 
-    fun markDone(c: Context, ids: Set<Long>) {
-        if (ids.isEmpty()) return
-        save(c, all(c).map { if (it.id in ids) it.copy(done = true) else it })
+    fun markDone(c: Context, ids: Set<Long>) = markAdded(c, ids.associateWith { "" })
+
+    /** Marks requests as added, remembering the menu row each became (brand + tab + name). */
+    fun markAdded(c: Context, rows: Map<Long, String>) {
+        if (rows.isEmpty()) return
+        save(c, all(c).map { r -> rows[r.id]?.let { r.copy(done = true, addedAs = it.ifBlank { r.addedAs }) } ?: r })
     }
+
+    fun markLogged(c: Context, id: Long) = save(c, all(c).map { if (it.id == id) it.copy(logged = true) else it })
 }
