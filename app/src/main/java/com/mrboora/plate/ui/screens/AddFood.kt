@@ -1,5 +1,15 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.rounded.RiceBowl
+import androidx.compose.material.icons.rounded.LunchDining
+import androidx.compose.material.icons.rounded.Egg
+import androidx.compose.material.icons.rounded.LocalPizza
+import androidx.compose.material.icons.rounded.BakeryDining
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.SoupKitchen
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -173,7 +183,6 @@ fun AddFoodScreen(
     var pickedAmount by remember { mutableStateOf<Float?>(null) }
     var showBarcode by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
-    var browseExpanded by rememberSaveable { mutableStateOf(false) }
     var suggestion by remember { mutableStateOf<String?>(null) }
     var showRequest by remember { mutableStateOf(false) }
     var scanMsg by remember { mutableStateOf<String?>(null) } // "loading" while looking up a scanned code
@@ -329,7 +338,11 @@ fun AddFoodScreen(
                     onValueChange = { query = it },
                     placeholder = { Text(if (browsing) "Filter $title" else "Search foods, drinks, restaurants") },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } },
+                    // Scan lives in the search box, where people look for it; a typed search shows Clear instead.
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") }
+                        else if (!browsing) IconButton(::scan) { Icon(Icons.Rounded.QrCodeScanner, "Scan a barcode", tint = c.accent) }
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { if (!browsing) runOnline() }),
@@ -393,50 +406,56 @@ fun AddFoodScreen(
                     items(shown, key = { "s" + it.key }) { FoodRow(it, "s" + it.key, { pickedFrom = "s" + it.key; picked = it }, null, ::quickAdd) }
                 }
             } else if (query.isBlank()) {
+                // Sorted by what each thing is: builders that make a dish, restaurants, food groups.
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Eyebrow("Browse", Modifier.weight(1f))
-                        TextButton({ browseExpanded = !browseExpanded }) {
-                            Text(if (browseExpanded) "Show less" else "Show all")
-                            Icon(if (browseExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+                    Eyebrow("Make it yourself")
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BuilderTile(Icons.Rounded.SoupKitchen, "Homemade") { scope.launch { chipDraft = parseMix("sabji"); useDraft = true; showShake = true } }
+                        BuilderTile(Icons.Rounded.LocalDrink, "Shake") { showShake = true }
+                        listOf(
+                            Triple(Icons.Rounded.LocalCafe, "Chai", "chai"), Triple(Icons.Rounded.BakeryDining, "Roti meal", "roti"),
+                            Triple(Icons.Rounded.LocalPizza, "Pizza", "pizza"), Triple(Icons.Rounded.Egg, "Eggs", "omelette"),
+                            Triple(Icons.Rounded.LunchDining, "Sandwich", "sandwich"), Triple(Icons.Rounded.RiceBowl, "Rice bowl", "rice bowl"),
+                        ).forEach { (icon, label, word) ->
+                            BuilderTile(icon, label) { scope.launch { chipDraft = parseMix(word); useDraft = true; showShake = true } }
+                        }
+                    }
+                }
+                Shelves.all.firstOrNull { it.restaurants }?.let { r ->
+                    item {
+                        // The chains named from the data itself, not typed in here.
+                        val names = produceState(emptyList<String>()) { value = restaurantChains().filter { it.canadian }.sortedByDescending { it.items }.take(4).map { it.name } }.value
+                        PlateCard(Modifier.clickable { shelf = r.title; chain = null }, padding = 14.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Storefront, null, tint = c.accent)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.title, style = MaterialTheme.typography.titleMedium)
+                                    if (names.isNotEmpty()) Text(names.joinToString(", ") + " and more", style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.muted)
+                            }
                         }
                     }
                 }
                 item {
-                    val chips: @Composable () -> Unit = {
-                        AssistChip({ showShake = true }, { Text("Shake builder") }, leadingIcon = { Icon(Icons.Rounded.LocalDrink, null, Modifier.size(18.dp), tint = c.accent) })
-                        // The other make-it-yourself builders, opened with their usual recipe.
-                        listOf("Pizza" to "pizza", "Chai" to "chai", "Roti meal" to "roti", "Sandwich" to "sandwich", "Eggs" to "omelette", "Rice bowl" to "rice bowl")
-                            .forEach { (label, word) ->
-                                AssistChip({
-                                    scope.launch { chipDraft = parseMix(word); useDraft = true; showShake = true }
-                                }, { Text(label) })
-                            }
-                        Shelves.all.forEach { s ->
-                            AssistChip(
-                                { shelf = s.title; chain = null },
-                                { Text(s.title) },
-                                leadingIcon = if (s.restaurants) {
-                                    { Icon(Icons.Rounded.Storefront, null, Modifier.size(18.dp), tint = c.accent) }
-                                } else null,
-                            )
-                        }
-                        AssistChip({ scan() }, { Text("Scan barcode") }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null, Modifier.size(18.dp)) })
-                        AssistChip({ showCreate = true }, { Text("Create") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
-                    }
-                    if (browseExpanded) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
-                    } else {
-                        // One line that scrolls sideways; runs edge to edge so it's clear there is more.
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) { chips() }
+                    Eyebrow("Food groups")
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Shelves.all.filter { !it.restaurants }.forEach { sh -> AssistChip({ shelf = sh.title; chain = null }, { Text(sh.title) }) }
                     }
                 }
                 if (recent.isNotEmpty()) {
                     item { Eyebrow("Recent and your foods", Modifier.padding(top = 8.dp)) }
                     items(recent, key = { "r" + it.key }) { FoodRow(it, "r" + it.key, { pickedFrom = "r" + it.key; picked = it }, onForget, ::quickAdd) }
+                }
+                item {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TextButton({ showCreate = true }) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Not here? Create it")
+                        }
+                    }
                 }
             } else {
                 // Typed a food with an amount ("peanut butter two spoon", "4 eggs"): add it in one tap.
@@ -554,6 +573,23 @@ fun AddFoodScreen(
             onCreate(food)
             pickedFrom = null; picked = food
         }
+    }
+}
+
+/** A builder: an icon tile and its name ("Home-cooked", "Chai"); tapping opens it with its usual recipe. */
+@Composable
+private fun BuilderTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = Plate.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        // Narrow enough that the next tile peeks in at the edge, so it's clear the row scrolls.
+        modifier = Modifier.width(76.dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Make $label", onClick = onClick).padding(vertical = 4.dp),
+    ) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(c.card), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.accent, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
