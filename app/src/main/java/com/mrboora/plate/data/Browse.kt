@@ -79,7 +79,7 @@ class RestaurantFoods(private val context: Context) {
         if (terms.isEmpty()) return emptyList()
         return load().asSequence().map { it.first }.filter { f ->
             val hay = "${f.brand} ${f.name}".lowercase().replace("'", "")
-            terms.all { hay.contains(it) }
+            terms.all { Spelling.containsTerm(hay, it) }
         }.take(limit).toList()
     }
 

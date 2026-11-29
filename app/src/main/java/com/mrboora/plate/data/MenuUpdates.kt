@@ -89,6 +89,8 @@ object MenuUpdates {
                 .getOrNull().orEmpty()
         }
         prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
+        // Requests an older, looser check marked as added, but that aren't really there: waiting again.
+        if (rows.isNotEmpty()) wronglyAdded(Requests.all(context), rows).takeIf { it.isNotEmpty() }?.let { Requests.reopen(context, it.map { r -> r.id }.toSet()) }
         val found = fulfilled(Requests.all(context), rows)
         Requests.markAdded(context, found.associate { r -> r.id to (matchRow(r, rows)?.let { "${it.brand}\t${it.name}" } ?: "") })
         // If Plate may not show notifications, the app says it next time it's opened instead.
@@ -114,20 +116,38 @@ object MenuUpdates {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** The menu row a request became, if any (homemade dishes have none). */
-    fun matchRow(r: FoodRequest, rows: List<FoodItem>): FoodItem? = if (r.terms.isEmpty()) null else rows.firstOrNull { row ->
+    fun matchRow(r: FoodRequest, rows: List<FoodItem>): FoodItem? = if (r.terms.isEmpty()) null else rows.firstOrNull { row -> matches(r, row) }
+
+    /** Words that only say which size of the same item it is ("Iced Capp (Small)"). */
+    private val SIZE_WORDS = setOf("small", "medium", "large", "regular", "extra", "kids", "mini")
+
+    /**
+     * Every word asked for is in the row (small typos allowed), every number asked for is in its
+     * name ("6% beer" needs a 6), and the request covers more than half of the item's own name, so
+     * "beer" doesn't count as "Barq's Root Beer" but "hazelnut muffin" counts as "Chocolate Hazelnut Muffin".
+     */
+    fun matches(r: FoodRequest, row: FoodItem): Boolean {
         val words = Spelling.words("${row.brand} ${row.name}").toSet()
-        r.terms.all { t -> words.any { Spelling.close(t, it) } }
+        if (!r.terms.all { t -> words.any { Spelling.close(t, it) } }) return false
+        val asked = Spelling.numbers("${r.item} ${r.details}")
+        if (!asked.all { it in Spelling.numbers(row.name) }) return false
+        // The item's own name, words and numbers ("Beer 6% (lager)" → beer, 6, lager), without size words.
+        val nameWords = Spelling.words(row.name).filter { it !in SIZE_WORDS }
+        val nameNumbers = Spelling.numbers(row.name)
+        if (nameWords.isEmpty()) return true
+        val covered = nameWords.count { w -> r.terms.any { Spelling.close(it, w) } } + nameNumbers.count { it in asked }
+        return covered * 2 > nameWords.size + nameNumbers.size
     }
 
     /** Pending requests whose words all appear in some restaurant row (chain + item). */
     fun fulfilled(requests: List<FoodRequest>, rows: List<FoodItem>): List<FoodRequest> {
         val haystacks = rows.map { Spelling.words("${it.brand} ${it.name}").toSet() }
-        return requests.filter { r ->
-            // Homemade shakes and sabjis are made in their builders, never added as menu rows.
-            !r.done && (r.homemade ||
-                r.terms.isNotEmpty() && haystacks.any { words -> r.terms.all { t -> words.any { Spelling.close(t, it) } } })
-        }
+        return requests.filter { r -> !r.done && (r.homemade || matchRow(r, rows) != null) }
     }
+
+    /** Requests marked added earlier that don't really match anything under today's rules (and weren't logged). */
+    fun wronglyAdded(requests: List<FoodRequest>, rows: List<FoodItem>): List<FoodRequest> =
+        requests.filter { r -> r.done && !r.logged && !r.homemade && r.trackable && matchRow(r, rows) == null }
 
     /** The file and its version tag, or null if it hasn't changed since [etag] (or the download failed). */
     private fun download(url: String, etag: String?): Pair<String, String?>? = runCatching {

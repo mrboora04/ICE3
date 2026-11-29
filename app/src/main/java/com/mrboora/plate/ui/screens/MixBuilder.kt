@@ -391,7 +391,7 @@ fun ShakeBuilder(
                         val (si, n) = Portions.nearest(picks, r.value ?: picks[1].each)
                         val types = r.types
                         SizeCountPicker(
-                            picks, si, n, onChange = { i, k -> r.grams = g(picks[i].each * k.coerceIn(1, 20)) },
+                            picks, si, n, onChange = { i, k -> r.grams = g(picks[i].each * k.coerceIn(1, Portions.MAX_COUNT)) },
                             types = types?.map { it.first }, type = types?.indexOfFirst { it.second === r.food }?.coerceAtLeast(0) ?: 0,
                             things = Portions.things(r.food),
                             onType = { t -> types?.get(t)?.second?.let { f -> r.food = f; Portions.picks(f)?.let { r.grams = g(it[si].each * n) } } },

@@ -1,11 +1,11 @@
 {
-  "versionCode": 62,
-  "versionName": "2.15.18",
+  "versionCode": 63,
+  "versionName": "2.15.19",
   "notes": [
-    "Signed with Plate's own key only (no Android debug key), so Android trusts it like Kitab",
-    "Your requests on Profile: tap one to see it and log it",
-    "Add food sorted: scan in the search box, Make it yourself, Restaurants, Food groups"
+    "Drinks are measured in ml everywhere (a beer is poured, not spooned)",
+    "Requests are marked added only when it's really the food you asked for",
+    "Plate is signed with its own key: Android shows it as safe"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "53d8338ca6ce8db29b2630869d33e95fb8274113c49b8846b27d42245d328508"
+  "sha256": "c6f1c578e23f7903cec34364a0d3306d2d89e1e3508cbf38703d85db6562488e"
 }

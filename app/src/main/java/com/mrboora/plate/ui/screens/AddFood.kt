@@ -695,7 +695,7 @@ internal fun AmountSheet(
     var sizeIdx by remember(food) { mutableStateOf(1) }
     var count by remember(food) { mutableStateOf(1) }
     LaunchedEffect(food) { Portions.picks(food)?.let { ps -> Portions.nearest(ps, g ?: ps[1].each).let { (i, n) -> sizeIdx = i; count = n } } }
-    fun pick(ps: List<Portions.Pick>, i: Int, n: Int) { sizeIdx = i; count = n.coerceIn(1, 20); text = (ps[i].each * count).clean() }
+    fun pick(ps: List<Portions.Pick>, i: Int, n: Int) { sizeIdx = i; count = n.coerceIn(1, Portions.MAX_COUNT); text = (ps[i].each * count).clean() }
     val sheet: @Composable (@Composable () -> Unit) -> Unit = { body ->
         if (inline) Column(Modifier.background(c.card).padding(top = 16.dp)) { body() }
         else ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) { body() }
@@ -722,7 +722,7 @@ internal fun AmountSheet(
             } else {
             OutlinedTextField(
                 value = text, onValueChange = { text = it },
-                label = { Text(if (food.perItem) "How many" else "Amount (g or ml)") }, singleLine = true,
+                label = { Text(if (food.perItem) "How many" else if (Portions.isDrink(food)) "Amount (ml)" else "Amount (g)") }, singleLine = true,
                 isError = g == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -732,11 +732,14 @@ internal fun AmountSheet(
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} ×") })
                 }
             } else if (picks == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Drinks in ml (glass, can and bottle are under Pour); food in grams.
+                val drink = Portions.isDrink(food)
+                val u = if (drink) "ml" else "g"
                 val serving = food.servingG
                 val label = food.servingLabel.ifBlank { "serving" }
-                FilterChip(g == serving, { text = serving.clean() }, label = { Text("1 $label (${serving.clean()} g)") })
+                FilterChip(g == serving, { text = serving.clean() }, label = { Text(if (label.contains(serving.clean()) && label.contains(u)) "1 · $label" else "1 $label (${serving.clean()} $u)") })
                 if (serving != 100f) FilterChip(g == serving * 2, { text = (serving * 2).clean() }, label = { Text("× 2") })
-                listOf(50f, 100f, 200f).filter { it != serving }.forEach { v ->
+                if (!drink) listOf(50f, 100f, 200f).filter { it != serving }.forEach { v ->
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} g") })
                 }
             }

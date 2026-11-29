@@ -79,13 +79,34 @@ object Portions {
         "tequila", "brandy", "liqueur", "spirits", "cider", "chai",
     ) || (has(n, "milk") && !has(n, "milk chocolate", "powder", "condensed"))
 
+    /**
+     * What a food *is*, not every word in its name. Health Canada names put it first
+     * ("Cake, coffee cake" is a cake); restaurant and everyday names put it last ("Root Beer" is a
+     * beer, "Butter Chicken" is chicken). Sizes in brackets are left out.
+     */
+    fun head(name: String): String {
+        val n = name.lowercase().replace(Regex("""\([^)]*\)"""), " ").replace(Regex("""\s+"""), " ").trim()
+        return if (',' in n) n.substringBefore(',').trim() else n
+    }
+
     /** True for things you pour into a glass. */
     fun isDrink(food: FoodItem): Boolean {
+        if (food.drink) return true
         if (food.perItem) return false
         val n = food.name.lowercase()
-        if (!isDrinkName(n)) return false
+        // The drink word must be what the food is: its main word, in the first or second part of a
+        // Health Canada name ("Milk, 2%", "Acerola, juice, raw") or the last word of an everyday one
+        // ("Iced coffee"). Not "Cake, coffee cake" or "Cookie, tea biscuit".
+        val parts = n.replace(Regex("""\([^)]*\)"""), " ").split(',').map { it.trim() }.filter { it.isNotEmpty() }.take(2)
+        val drinkish = parts.any { p -> isDrinkName(p.substringAfterLast(' ').substringAfterLast('-')) || has(p, "alcohol", "beverage", "soft drink", "drink") }
+        if (!drinkish || !(isDrinkName(n) || has(n, "alcohol", "beverage"))) return false
+        // Counted in something that isn't a container ("1 cracker", "1 chop"): food, not a drink.
+        countUnit(food)?.let { u -> if (CONTAINERS.none { has(u, it) }) return false }
         return prepWords.none { it in food.servingLabel.lowercase() }
     }
+
+    /** What a drink is counted in. */
+    private val CONTAINERS = listOf("box", "bottle", "can", "carton", "container", "glass", "cup", "cocktail", "pouch", "pack", "shot", "mug", "drink")
 
     private fun spirit(n: String) = has(n, "whisky", "whiskey", "vodka", "rum", "gin", "tequila", "brandy", "liqueur", "spirits")
 
@@ -140,11 +161,17 @@ object Portions {
     fun spoonFood(food: FoodItem): Boolean {
         if (food.perItem || countUnit(food) != null || isDrink(food)) return false
         if (Regex("""\b(tbsp|tsp|tablespoons?|teaspoons?)\b""").containsMatchIn(food.servingLabel.lowercase())) return true
-        val n = food.name.lowercase()
-        return has(n, "peanut butter", "almond butter", "nut butter", "tahini", "nutella", "butter", "ghee", "oil", "honey",
-            "jam", "jelly", "marmalade", "syrup", "sugar", "mayonnaise", "mayo", "ketchup", "chutney", "pickle", "cream cheese",
-            "hummus", "dressing")
+        // Only when the food *is* a spread or a topping: "Butter, salted", "Olive oil", "Maple syrup",
+        // never "Butter chicken" or "Apple, stewed, added sugar".
+        val h = head(food.name)
+        return SPOON_WORDS.any { w -> h == w || h.endsWith(" $w") || h.endsWith(" ${w}s") || h == "${w}s" }
     }
+
+    private val SPOON_WORDS = listOf(
+        "peanut butter", "almond butter", "nut butter", "tahini", "nutella", "butter", "ghee", "oil", "honey", "jam", "jelly",
+        "marmalade", "syrup", "sugar", "mayonnaise", "mayo", "ketchup", "chutney", "pickle", "cream cheese", "hummus", "dressing",
+        "margarine", "shortening", "lard", "spread",
+    )
 
     /** Grams in [count] spoons of [spoonMl] of [food], from its own density. */
     fun spoonGrams(food: FoodItem, spoonMl: Float, count: Int): Float = count * spoonMl * density(food).first
@@ -160,6 +187,8 @@ object Portions {
     fun picks(food: FoodItem): List<Pick>? {
         if (spoonFood(food)) return SPOONS.map { (l, h, ml) -> Pick(l, h, ml * density(food).first) }
         val unit = countUnit(food) ?: return null
+        // A whole cake or a head of cabbage isn't eaten by the piece: measure it instead.
+        if (food.servingG > WHOLE_MAX_G) return null
         // The food's own listed size is one of the three; the others are a step either side.
         val listed = when { has(unit, "small") -> 0; has(unit, "large") -> 2; else -> 1 }
         return SIZES.mapIndexed { i, l ->
@@ -167,6 +196,12 @@ object Portions {
             Pick(l, "${each.roundToInt()} g", each)
         }
     }
+
+    /** Most pieces you'd count: crackers are about a gram each. */
+    const val MAX_COUNT = 99
+
+    /** Above this a counted "1 …" is a whole thing (a cake, a cabbage), not a piece you eat several of. */
+    const val WHOLE_MAX_G = 400f
 
     /** The user's words: Small · Regular · Large (a "medium egg" is Regular). */
     val SIZES = listOf("Small", "Regular", "Large")
@@ -196,7 +231,7 @@ object Portions {
         var err = Float.MAX_VALUE
         // Regular first, so a tie keeps the everyday size.
         (listOf(1) + picks.indices.filter { it != 1 }).forEach { i ->
-            val n = (grams / picks[i].each).roundToInt().coerceIn(1, 20)
+            val n = (grams / picks[i].each).roundToInt().coerceIn(1, MAX_COUNT)
             val e = kotlin.math.abs(n * picks[i].each - grams)
             if (e < err - 0.5f) { err = e; best = i to n }
         }

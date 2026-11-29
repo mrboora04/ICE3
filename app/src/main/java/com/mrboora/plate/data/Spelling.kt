@@ -21,6 +21,16 @@ object Spelling {
         return typed.length >= 4 && distance(typed, word) <= 1
     }
 
+    /**
+     * A search word inside a food's name. Words match anywhere ("capp" in "cappuccino"); a number
+     * matches only as a whole number: "6%" is in "beer 6%" but not in "9.6%", and "2" isn't in "12".
+     */
+    fun containsTerm(hay: String, term: String): Boolean =
+        if (term.first().isDigit()) Regex("""(?<![\d.])${Regex.escape(term)}(?![\d])""").containsMatchIn(hay) else hay.contains(term)
+
+    /** Numbers in a request or a name, as whole tokens: "6% beer" → ["6"], "9.6%" → ["9.6"]. */
+    fun numbers(text: String): List<String> = Regex("""\d+(?:\.\d+)?""").findAll(text).map { it.value }.toList()
+
     /** Optimal string alignment distance: insertions, deletions, substitutions and swaps. */
     fun distance(a: String, b: String): Int {
         val d = Array(a.length + 1) { IntArray(b.length + 1) }

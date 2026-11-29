@@ -58,7 +58,7 @@ class CanadianFoods(private val context: Context) {
             if (terms.isEmpty()) return emptyList()
             return foods.asSequence()
                 .map { it to it.name.lowercase() }
-                .filter { (_, n) -> terms.all { n.contains(it) } }
+                .filter { (_, n) -> terms.all { Spelling.containsTerm(n, it) } }
                 .sortedWith(
                     compareBy<Pair<FoodItem, String>> { (_, n) -> if (n.startsWith(terms[0])) 0 else 1 }
                         .thenBy { (_, n) -> if ("raw" in n || "plain" in n) 0 else 1 }

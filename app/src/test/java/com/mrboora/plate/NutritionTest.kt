@@ -552,4 +552,62 @@ class NutritionTest {
         assertTrue(sabji.homemade && sabji.trackable)
         assertEquals(listOf(sabji), com.mrboora.plate.data.MenuUpdates.fulfilled(listOf(sabji), emptyList()))
     }
+
+    @Test
+    fun requestsMatchOnlyWhatWasAskedFor() {
+        val M = com.mrboora.plate.data.MenuUpdates
+        fun row(brand: String, name: String) = FoodItem(name, brand = brand, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f)
+        val beer = FoodRequest(1, "", "6% beer", 0, false)
+        // "beer" alone is not "Barq's Root Beer"; and a 9.6% beer isn't a 6% one.
+        assertNull(M.matchRow(beer, listOf(row("McDonald's", "Barq's Root Beer (Small)"), row("Ingredients", "Beer, higher alcohol 9.6%"))))
+        assertEquals("Beer 6% (lager)", M.matchRow(beer, listOf(row("Ingredients", "Beer 6% (lager)")))?.name)
+        // Still forgiving where it should be.
+        assertTrue(M.matches(FoodRequest(2, "Tim Hortons", "hazelnut muffin", 0, false), row("Tim Hortons", "Chocolate Hazelnut Muffin")))
+        assertTrue(M.matches(FoodRequest(3, "", "bajara ki roti", 0, false), row("Indian Dishes", "Bajara Ki Roti (Small)")))
+        assertTrue(M.matches(FoodRequest(4, "", "banana skin", 0, false), row("Ingredients", "Banana Skin")))
+        // A request an older check wrongly marked as added goes back to waiting.
+        val wrong = beer.copy(done = true)
+        assertEquals(listOf(wrong), M.wronglyAdded(listOf(wrong), listOf(row("McDonald's", "Barq's Root Beer (Small)"))))
+        // Searching numbers: "6%" is not inside "9.6%", "2" is not inside "12".
+        assertFalse(com.mrboora.plate.data.Spelling.containsTerm("alcohol, beer, higher alcohol (9.6%)", "6%"))
+        assertTrue(com.mrboora.plate.data.Spelling.containsTerm("beer 6% lager", "6%"))
+        assertFalse(com.mrboora.plate.data.Spelling.containsTerm("12 piece nuggets", "2"))
+    }
+
+    @Test
+    fun onlineDrinksAreMeasuredInMl() {
+        val budweiser = org.json.JSONObject("""{"product_name":"Budweiser","brands":"Budweiser","nutrition_data_per":"100ml",
+            "quantity":"355 ml","categories_tags":["en:beverages","en:alcoholic-beverages","en:beers"],
+            "nutriments":{"energy-kcal_100g":42,"proteins_100g":0.3,"carbohydrates_100g":3.1,"fat_100g":0}}""")
+        val b = com.mrboora.plate.data.OpenFoodFacts.parse(budweiser)!!
+        assertTrue(b.drink && Portions.isDrink(b))
+        assertEquals(355f, b.servingG, 0.01f)
+        // Poured, never by the spoon or the hand.
+        assertTrue(Portions.kitchen(b).all { it.unit == "ml" })
+        assertTrue(Portions.hand(b).isEmpty())
+        // Solid packaged food stays in grams.
+        val bar = org.json.JSONObject("""{"product_name":"Granola bar","quantity":"35 g","nutriments":{"energy-kcal_100g":450}}""")
+        assertFalse(com.mrboora.plate.data.OpenFoodFacts.parse(bar)!!.drink)
+    }
+
+    @Test
+    fun foodsAreMeasuredByWhatTheyAre() {
+        fun f(name: String, label: String = "", g: Float = 100f) = FoodItem(name, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f, servingG = g, servingLabel = label)
+        // Spoons only for spreads and toppings, not dishes that mention one.
+        assertTrue(Portions.spoonFood(f("Butter, salted", "1 pat")) || Portions.countUnit(f("Butter, salted", "1 pat")) != null)
+        assertTrue(Portions.spoonFood(f("Olive oil")))
+        assertTrue(Portions.spoonFood(f("Maple syrup")))
+        assertFalse(Portions.spoonFood(f("Butter chicken", "1 bowl", 250f)))
+        assertFalse(Portions.spoonFood(f("Apple, dried, sulphured, stewed, added sugar", "250 ml")))
+        // Drinks by what they are: milk, juice, beer; not coffee cake, tea biscuits or milk-fed veal.
+        assertTrue(Portions.isDrink(f("Milk, partly skimmed, 2% M.F.", "250 ml")))
+        assertTrue(Portions.isDrink(f("Acerola (West Indian cherry), juice, raw", "250 ml")))
+        assertTrue(Portions.isDrink(f("Barq's Root Beer")))
+        assertFalse(Portions.isDrink(f("Cake, coffee cake, fruit", "1 cake (20 cm x 20 cm)", 568f)))
+        assertFalse(Portions.isDrink(f("Cookie, tea biscuit, commercial", "1 cookie", 6.4f)))
+        assertFalse(Portions.isDrink(f("Veal, milk-fed, rib chop, lean, raw", "1 chop", 166f)))
+        // A whole cake isn't counted by the piece; crackers can be counted past 20.
+        assertNull(Portions.picks(f("Cake, sponge, homemade", "1 cake (25.4 cm dia tube)", 756f)))
+        assertEquals(1 to 40, Portions.nearest(Portions.picks(f("Cracker, cheese", "1 cracker", 1f))!!, 40f).let { (i, n) -> 1 to n })
+    }
 }

@@ -86,5 +86,8 @@ object Requests {
         save(c, all(c).map { r -> rows[r.id]?.let { r.copy(done = true, addedAs = it.ifBlank { r.addedAs }) } ?: r })
     }
 
+    /** Back to waiting (it was marked added by mistake). */
+    fun reopen(c: Context, ids: Set<Long>) = save(c, all(c).map { if (it.id in ids) it.copy(done = false, addedAs = "") else it })
+
     fun markLogged(c: Context, id: Long) = save(c, all(c).map { if (it.id == id) it.copy(logged = true) else it })
 }

@@ -105,7 +105,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         dao.addEntry(
             FoodEntry(
                 day = today(), meal = Meal.forNow(), name = food.name, brand = food.brand, grams = grams,
-                unit = if (food.perItem) "item" else "g", portion = grams,
+                unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g", portion = grams,
                 kcal = food.kcalFor(grams), protein = food.proteinFor(grams), carbs = food.carbsFor(grams), fat = food.fatFor(grams),
             )
         )
@@ -231,7 +231,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         dao.addEntry(
             FoodEntry(
                 day = _day.value, meal = meal, name = food.name, brand = food.brand, grams = grams,
-                unit = if (food.perItem) "item" else "g",
+                unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g",
                 portion = grams,
                 kcal = food.kcalFor(grams), protein = food.proteinFor(grams),
                 carbs = food.carbsFor(grams), fat = food.fatFor(grams),
@@ -414,7 +414,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun FoodItem.toSaved(custom: Boolean) = SavedFood(
         key, name.trim(), brand.trim(), kcal100, protein100, carbs100, fat100, servingG, custom,
-        System.currentTimeMillis(), perItem, estimated, servingLabel,
+        System.currentTimeMillis(), perItem, estimated, servingLabel, drink,
     )
 
     companion object {

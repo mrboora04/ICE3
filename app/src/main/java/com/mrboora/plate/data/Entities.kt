@@ -68,9 +68,10 @@ data class FoodEntry(
 
     val amountText: String get() {
         if (unit == "item") return "${trimNum(grams)} ×"
+        val u = if (unit == "ml") "ml" else "g"
         val times = if (portion > 0f) grams / portion else 1f
         return if (portion > 0f && times > 1.01f && kotlin.math.abs(times - kotlin.math.round(times)) < 0.01f)
-            "${kotlin.math.round(times).toInt()} × ${portion.toInt()} g" else "${grams.toInt()} g"
+            "${kotlin.math.round(times).toInt()} × ${portion.toInt()} $u" else "${grams.toInt()} $u"
     }
 
     /** The same food at another amount, with calories and macros scaled to match. */
@@ -100,6 +101,8 @@ data class SavedFood(
     @ColumnInfo(defaultValue = "") val estimated: String = "",
     /** The food's own serving ("1 large", "1 roti"), so counted foods stay counted. */
     @ColumnInfo(defaultValue = "") val servingLabel: String = "",
+    /** Same as [FoodItem.drink]. */
+    @ColumnInfo(defaultValue = "0") val drink: Boolean = false,
 )
 
 @Entity(tableName = "weight")
@@ -139,6 +142,8 @@ data class FoodItem(
     val unknown: String = "",
     /** Values worked out rather than published: any of 'p', 'c', 'f', or 'k' for the whole item. Shown with "≈". */
     val estimated: String = "",
+    /** A drink (its source says so, e.g. "per 100 ml"): measured in ml, poured, never by the spoon or hand. */
+    val drink: Boolean = false,
 ) {
     /** True when the whole item is an estimate (calories included), not the restaurant's published numbers. */
     val isEstimate: Boolean get() = 'k' in estimated
@@ -160,6 +165,7 @@ fun SavedFood.toItem() = FoodItem(
     source = if (custom) FoodItem.Source.CUSTOM else FoodItem.Source.SAVED,
     perItem = perItem,
     estimated = estimated,
+    drink = drink,
     // Older saved foods have no serving name: borrow it from Plate's list when the name matches.
     servingLabel = servingLabel.ifBlank { FoodCatalog.foods.firstOrNull { it.name == name }?.servingLabel.orEmpty() },
 )

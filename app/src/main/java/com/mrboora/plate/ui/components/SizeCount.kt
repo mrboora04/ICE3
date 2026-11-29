@@ -61,7 +61,7 @@ fun SizeCountPicker(
             Text(if (things != null) "How many $things?" else "How many?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             FilledTonalIconButton({ onChange(size, count - 1) }, enabled = count > 1) { Icon(Icons.Rounded.Remove, "One less") }
             Text("$count", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 16.dp))
-            FilledTonalIconButton({ onChange(size, (count + 1).coerceAtMost(20)) }) { Icon(Icons.Rounded.Add, "One more") }
+            FilledTonalIconButton({ onChange(size, (count + 1).coerceAtMost(Portions.MAX_COUNT)) }) { Icon(Icons.Rounded.Add, "One more") }
         }
     }
 }

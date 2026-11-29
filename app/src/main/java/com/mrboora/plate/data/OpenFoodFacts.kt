@@ -14,7 +14,7 @@ import java.net.URLEncoder
 object OpenFoodFacts {
     private const val WORLD = "https://world.openfoodfacts.org"
     private const val SEARCH = "https://search.openfoodfacts.org"
-    private const val FIELDS = "code,product_name,brands,nutriments,serving_quantity,serving_size"
+    private const val FIELDS = "code,product_name,brands,nutriments,serving_quantity,serving_size,nutrition_data_per,quantity,categories_tags"
 
     /**
      * Uses the newer search service first; the classic search.pl endpoint is often
@@ -92,6 +92,12 @@ object OpenFoodFacts {
             is String -> b.split(",").first()
             else -> ""
         }.trim()
+        // A drink when its label says so: nutrition per 100 ml, a drink category, or a pack in ml.
+        val cats = p.optJSONArray("categories_tags")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        val packMl = ML.find(p.optString("quantity").lowercase())?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.times(UNIT_ML.getValue(m.groupValues[2])) }
+        val drink = p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || packMl != null
+        val servingLabel = p.optString("serving_size").ifBlank { if (drink && packMl != null) "1 (${packMl.toInt()} ml)" else "" }
+        val servingAmount = if (drink && !p.has("serving_quantity") && packMl != null) packMl else serving
         return FoodItem(
             name = name,
             brand = brand,
@@ -99,11 +105,20 @@ object OpenFoodFacts {
             protein100 = n.optDouble("proteins_100g", 0.0).orZero(),
             carbs100 = n.optDouble("carbohydrates_100g", 0.0).orZero(),
             fat100 = n.optDouble("fat_100g", 0.0).orZero(),
-            servingG = serving.toFloat(),
-            servingLabel = p.optString("serving_size"),
+            servingG = servingAmount.toFloat(),
+            servingLabel = servingLabel,
             source = FoodItem.Source.ONLINE,
+            drink = drink,
         )
     }
+
+    private val ML = Regex("""(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l)\b""")
+    private val UNIT_ML = mapOf("ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0)
+    /** Open Food Facts categories that are drinks. */
+    private val DRINK_CATEGORIES = setOf(
+        "en:beverages", "en:alcoholic-beverages", "en:beers", "en:wines", "en:sodas", "en:juices", "en:fruit-juices",
+        "en:waters", "en:milks", "en:plant-milks", "en:coffee-drinks", "en:tea-based-beverages", "en:energy-drinks", "en:spirits",
+    )
 
     private fun Double.orZero() = if (isNaN()) 0f else toFloat()
 
