@@ -71,9 +71,9 @@ private fun signed(v: Float, fmt: String) = (if (v > 0) "+" else if (v < 0) "−
 private fun date(day: Long) = LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("MMM d"))
 
 /**
- * "If every day were like today": the forecast from today's real meals, water and workouts.
- * Nothing is averaged or guessed: burn is resting energy × 1.2 for everyday life plus the
- * workouts you log here.
+ * The forecast from your real log: the average of your fully logged days in the last two weeks
+ * (half-logged days left out, and said so), against resting energy × 1.2 for everyday life plus
+ * the workouts you log. Nothing about exercise is guessed. Your scale is the check.
  */
 @Composable
 fun ForecastCard(
@@ -102,8 +102,11 @@ fun ForecastCard(
     val eatenToday = meals.sumOf { it.kcal.toDouble() }.toFloat()
     val workoutToday = workouts.sumOf { it.kcal }.toFloat()
     // Based on the average of every finished logged day; today only until there is one.
-    val b = remember(history, workoutsByDay, today, eatenToday, workoutToday) {
-        Forecast.basis(history, workoutsByDay, today, eatenToday, workoutToday)
+    // Half-logged days (under half your resting energy) are left out unless you count them.
+    var includeLow by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val minKcal = Forecast.halfLoggedBelow(profile, currentKg)
+    val b = remember(history, workoutsByDay, today, eatenToday, workoutToday, minKcal, includeLow) {
+        Forecast.basis(history, workoutsByDay, today, eatenToday, workoutToday, minKcal, includeLow)
     }
     val eaten = b.intake
     val workoutKcal = b.workout
@@ -117,9 +120,23 @@ fun ForecastCard(
         Text("FORECAST", style = PosterType.section)
         Text(
             if (b.todayOnly) "From today so far · your average takes over after your first full day"
-            else "Your average of ${b.days} logged day${if (b.days == 1) "" else "s"} · today counts once it's over",
+            else "Your average of ${b.days} ${if (b.allLow || includeLow) "" else "fully "}logged day${if (b.days == 1) "" else "s"} in the last 2 weeks · today counts once it's over",
             style = MaterialTheme.typography.bodySmall, color = c.muted,
         )
+        // Say plainly which days were left out, and let the user count them anyway.
+        if (b.skipped > 0 || includeLow || b.allLow) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        b.allLow -> "Every recent day is under %,d kcal, which looks half-logged. The forecast may be too fast.".format(minKcal.roundToInt())
+                        includeLow -> "Counting the half-logged days too."
+                        else -> "Left out ${b.skipped} half-logged day${if (b.skipped == 1) "" else "s"} (under " + "%,d kcal).".format(minKcal.roundToInt())
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = if (b.allLow) c.over else c.muted, modifier = Modifier.weight(1f),
+                )
+                if (!b.allLow) androidx.compose.material3.TextButton({ includeLow = !includeLow }) { Text(if (includeLow) "Leave them out" else "Count them") }
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         if ((b.todayOnly && meals.isEmpty())) {
@@ -201,7 +218,11 @@ fun ForecastCard(
         }
         if (scale != null) {
             Text(
-                "Your scale says ${signed(u.weightRaw(scale), "%.2f")} $wu a week over your recent weigh-ins.",
+                "Your scale says ${signed(u.weightRaw(scale), "%.2f")} $wu a week over your recent weigh-ins" +
+                    // The scale is the truth: a much slower loss than the log predicts means food is missing from the log.
+                    if (!b.todayOnly && f.kgPerWeek - scale < -Forecast.SCALE_GAP) "; the log says ${signed(u.weightRaw(f.kgPerWeek), "%.2f")}. Some food may not be logged."
+                    else if (!b.todayOnly && f.kgPerWeek - scale > Forecast.SCALE_GAP) "; the log says ${signed(u.weightRaw(f.kgPerWeek), "%.2f")}. Check portions or the workouts you've added."
+                    else ", close to what your log says.",
                 style = MaterialTheme.typography.bodySmall, color = c.ink, modifier = Modifier.padding(top = 6.dp),
             )
         }

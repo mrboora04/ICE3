@@ -610,4 +610,29 @@ class NutritionTest {
         assertNull(Portions.picks(f("Cake, sponge, homemade", "1 cake (25.4 cm dia tube)", 756f)))
         assertEquals(1 to 40, Portions.nearest(Portions.picks(f("Cracker, cheese", "1 cracker", 1f))!!, 40f).let { (i, n) -> 1 to n })
     }
+
+    @Test
+    fun forecastLeavesOutHalfLoggedDaysAndUsesTheLastTwoWeeks() {
+        val F = com.mrboora.plate.data.Forecast
+        val today = 20_000L
+        val p = Profile(name = "V", sex = Sex.MALE, age = 22, heightCm = 180f, weightKg = 110f, goalWeightKg = 85f,
+            activity = com.mrboora.plate.data.Activity.LIGHT, goal = com.mrboora.plate.data.Goal.LOSE, paceKgPerWeek = 1f)
+        fun d(day: Long, kcal: Float) = DaySummary(day, kcal, 0f, 0f, 0f, 0, null, emptyList(), DayStatus.ON_TARGET)
+        // Half of resting energy at 110 kg: (1100 + 1125 − 110 + 5) / 2 = 1,060 kcal.
+        val min = F.halfLoggedBelow(p, 110f)
+        assertEquals(1060f, min, 0.5f)
+        // The owner's real days: 1,559 full; 651, 426, 542 half-logged; and an old day from a month ago.
+        val hist = listOf(d(today - 1, 1559f), d(today - 2, 651f), d(today - 3, 426f), d(today - 4, 542f), d(today - 5, 2100f), d(today - 30, 3000f))
+        val b = F.basis(hist, emptyMap(), today, 0f, 0f, min)
+        assertEquals((1559f + 2100f) / 2, b.intake, 0.5f)       // only the full days of the last 2 weeks
+        assertEquals(3, b.skipped)
+        // Counting them on request.
+        assertEquals((1559f + 651 + 426 + 542 + 2100) / 5, F.basis(hist, emptyMap(), today, 0f, 0f, min, includeLow = true).intake, 0.5f)
+        // Every day low: they're used (nothing else), and flagged.
+        val low = F.basis(listOf(d(today - 1, 600f), d(today - 2, 500f)), emptyMap(), today, 0f, 0f, min)
+        assertTrue(low.allLow && low.days == 2)
+        // Settling point uses the same burn as the forecast: resting × 1.2 + workouts = intake.
+        val f = F.today(p, 110f, 2200f, 300f, today)
+        assertEquals(2200f, F.dailyLife(p, f.settlesKg) + 300f, 0.5f)
+    }
 }

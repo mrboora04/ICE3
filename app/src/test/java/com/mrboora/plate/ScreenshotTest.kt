@@ -545,6 +545,19 @@ class ScreenshotTest {
         )
     }
 
+    /** Forecast from the last 2 weeks of fully logged days, half-logged ones left out, checked against the scale. */
+    @Test @Config(qualifiers = "w411dp-h2400dp-xxhdpi") fun forecastWithRealDays() = shot("forecast_real_days") {
+        fun d(day: Long, kcal: Float) = com.mrboora.plate.data.DaySummary(day, kcal, 0f, 0f, 0f, 0, null, emptyList(), com.mrboora.plate.data.DayStatus.ON_TARGET)
+        val hist = listOf(d(today - 1, 1559f), d(today - 2, 651f), d(today - 3, 426f), d(today - 4, 542f), d(today - 5, 2100f), d(today - 6, 1900f))
+        val scaleWeights = listOf(com.mrboora.plate.data.WeightEntry(today - 21, 110.6f), com.mrboora.plate.data.WeightEntry(today - 10, 110.3f), com.mrboora.plate.data.WeightEntry(today, 110f))
+        androidx.compose.foundation.layout.Column(Modifier.padding(top = 24.dp_)) {
+            com.mrboora.plate.ui.screens.ForecastCard(
+                profile.copy(weightKg = 110f, heightCm = 180f, age = 22), 110f, entries, 1250, emptyList(), scaleWeights, today,
+                onAddWorkout = { _, _, _ -> }, onDeleteWorkout = {}, modifier = Modifier.padding(horizontal = 16.dp_), history = hist,
+            )
+        }
+    }
+
     @Test fun onboarding() = shot("onboarding") { OnboardingScreen {} }
 }
 
