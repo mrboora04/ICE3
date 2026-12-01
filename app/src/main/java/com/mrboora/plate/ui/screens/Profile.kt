@@ -261,7 +261,7 @@ fun ProfileScreen(
 
 private fun goalLine(p: Profile, t: Targets, u: Units.Prefs): String = when (p.goal) {
     Goal.MAINTAIN -> "Maintaining · %,d kcal a day".format(t.kcal)
-    else -> "${p.goal.label} ${num2(u.weightRaw(p.paceKgPerWeek))} ${u.weight.label}/week · %,d kcal a day".format(t.kcal)
+    else -> "${p.goal.label} ${num2(u.weightRaw(p.paceKgPerWeek))} ${u.weight.label}/week · " + "%,d kcal a day".format(t.kcal)
 }
 
 /** Up to two decimals: 0.5 kg, 1.1 lb, 0.25 kg. */

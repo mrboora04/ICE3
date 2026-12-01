@@ -484,7 +484,7 @@ fun ShakeBuilder(
             ) {
                 Text(
                     if (dishMode) "Save and add $ate slice${if (ate > 1) "s" else ""} · ≈ %,d kcal".format((t.kcal / n * ate).roundToInt())
-                    else "Save and add 1 $one · ≈ %,d kcal".format((t.kcal / n).roundToInt()),
+                    else "Save and add 1 $one · ≈ " + "%,d kcal".format((t.kcal / n).roundToInt()),
                 )
             }
             Text(

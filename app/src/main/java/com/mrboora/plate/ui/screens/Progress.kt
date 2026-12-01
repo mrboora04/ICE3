@@ -432,7 +432,8 @@ private fun DayCard(day: DaySummary, target: Int, onOpen: () -> Unit, modifier: 
             if (d.status == DayStatus.OVER) {
                 val (name, kcal) = d.foods.first()
                 Text(
-                    "Biggest: $name (%,d kcal)".format(kcal.roundToInt()),
+                    // The name goes next to the number, never inside the pattern: "Milk 2%" would break it.
+                    "Biggest: $name (" + "%,d kcal)".format(kcal.roundToInt()),
                     style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

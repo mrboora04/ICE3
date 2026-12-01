@@ -85,4 +85,28 @@ class ProgressScrollTest {
         org.junit.Assert.assertTrue("boom" in report && "Screen: progress" in report && "Android" in report)
         org.junit.Assert.assertNull(CrashLog.take(ctx))
     }
+
+    /** The crash from the phone: an over day whose biggest food has a % in its name ("Milk 2%"). */
+    @Test fun aPercentInAFoodNameDoesNotCrash() {
+        val today = LocalDate.now().toEpochDay()
+        val profile = Profile(name = "V", sex = Sex.MALE, age = 22, heightCm = 180f, weightKg = 110f, goalWeightKg = 85f,
+            activity = Activity.LIGHT, goal = Goal.LOSE, paceKgPerWeek = 1f, waterGoalMl = 3000)
+        val targets = Nutrition.targets(profile)
+        val entries = listOf(
+            FoodEntry(day = today, meal = Meal.LUNCH, name = "Milk 2% (100% Canadian)", brand = "", grams = 3000f, kcal = 2400f, protein = 100f, carbs = 0f, fat = 0f),
+            FoodEntry(day = today - 1, meal = Meal.LUNCH, name = "Greek yogurt 0%", brand = "", grams = 3000f, kcal = 2600f, protein = 300f, carbs = 0f, fat = 0f),
+        )
+        val history = History.summarise(entries, emptyList(), emptyList(), targets.kcal)
+        rule.setContent { PlateTheme { ProgressScreen(profile, targets, emptyList(), history, PaddingValues(), {}, {}) } }
+        repeat(6) { rule.onRoot().performTouchInput { swipeUp() }; rule.waitForIdle() }
+    }
+
+    /** No text inside a format pattern anywhere in the app: a name with "%" would crash it. */
+    @Test fun noTextInsideFormatPatterns() {
+        val bad = Regex(""""[^"]*\$[{a-zA-Z][^"]*"\s*\.format\(""")
+        val hits = java.io.File("src/main/java").walk().filter { it.extension == "kt" }.flatMap { f ->
+            f.readLines().mapIndexedNotNull { i, line -> if (bad.containsMatchIn(line)) "${f.name}:${i + 1}" else null }
+        }.toList()
+        org.junit.Assert.assertEquals(emptyList<String>(), hits)
+    }
 }
