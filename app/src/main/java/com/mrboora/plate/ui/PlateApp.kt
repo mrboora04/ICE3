@@ -84,6 +84,29 @@ fun PlateApp(vm: PlateViewModel = viewModel()) {
 private fun Main(vm: PlateViewModel, profile: Profile) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
+    // Which screen is open, for a crash report (no content, just the screen's name).
+    com.mrboora.plate.data.CrashLog.screen = backStack?.destination?.route.orEmpty()
+    // Plate closed by itself last time: offer to send what went wrong (only if the user taps Send).
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.mrboora.plate.data.CrashLog.take(appContext)) }
+    crash?.let { report ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { crash = null },
+            title = { Text("Plate closed unexpectedly") },
+            text = { Text("It saved what went wrong: the error, the screen and your phone model. No food, weight or photos. Send it so it can be fixed?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    crash = null
+                    val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                        .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.mrboora.plate.data.Requests.EMAIL))
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Plate crash report")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, report)
+                    runCatching { appContext.startActivity(email) }
+                }) { Text("Send report") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ crash = null }) { Text("Not now") } },
+        )
+    }
     val route = backStack?.destination?.route
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

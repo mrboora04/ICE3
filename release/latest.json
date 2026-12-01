@@ -1,11 +1,11 @@
 {
-  "versionCode": 63,
-  "versionName": "2.15.19",
+  "versionCode": 64,
+  "versionName": "2.15.20",
   "notes": [
     "Drinks are measured in ml everywhere (a beer is poured, not spooned)",
     "Requests are marked added only when it's really the food you asked for",
     "Plate is signed with its own key: Android shows it as safe"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "c6f1c578e23f7903cec34364a0d3306d2d89e1e3508cbf38703d85db6562488e"
+  "sha256": "5425aee09fadc24f70053be8f96701938ee783f4a0ba1ae5bad5e241d03bae53"
 }

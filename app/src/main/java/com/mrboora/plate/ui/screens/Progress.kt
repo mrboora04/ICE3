@@ -347,7 +347,10 @@ internal class SelfieThumb(val version: Int, val shown: Boolean, val onTap: () -
 
 /** One day: eaten vs target, hit or missed, what was eaten, and the rest of the day's numbers. */
 @Composable
-private fun DayCard(d: DaySummary, target: Int, onOpen: () -> Unit, modifier: Modifier, selfie: SelfieThumb? = null) {
+private fun DayCard(day: DaySummary, target: Int, onOpen: () -> Unit, modifier: Modifier, selfie: SelfieThumb? = null) {
+    // A broken number (not a number, or infinite) must never close the app: show it as 0.
+    fun ok(v: Float) = if (v.isNaN() || v.isInfinite()) 0f else v
+    val d = day.copy(kcal = ok(day.kcal), protein = ok(day.protein), carbs = ok(day.carbs), fat = ok(day.fat), foods = day.foods.map { it.first to ok(it.second) })
     val c = Plate.colors
     val u = LocalUnits.current
     val strong = StatusColors.strong(d.status, c)
