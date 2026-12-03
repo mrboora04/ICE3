@@ -28,6 +28,21 @@ object Spelling {
     fun containsTerm(hay: String, term: String): Boolean =
         if (term.first().isDigit()) Regex("""(?<![\d.])${Regex.escape(term)}(?![\d])""").containsMatchIn(hay) else hay.contains(term)
 
+    /**
+     * How many of the search words a food's name has: found inside it ("capp" in "cappuccino"),
+     * or a word of it typed a little wrong ("crueller" for "cruller").
+     */
+    fun matched(hay: String, terms: List<String>): Int {
+        val words = words(hay)
+        return terms.count { t -> containsTerm(hay, t) || (t.length >= 4 && !t.first().isDigit() && words.any { close(t, it) }) }
+    }
+
+    /**
+     * Whether a food shows up for a search: every word, or for 3 words or more, all but one, so an
+     * extra word ("chocolate **honey** cruller") still finds "Chocolate Cruller Donut".
+     */
+    fun enough(score: Int, terms: Int): Boolean = score == terms || (terms >= 3 && score >= terms - 1)
+
     /** Numbers in a request or a name, as whole tokens: "6% beer" → ["6"], "9.6%" → ["9.6"]. */
     fun numbers(text: String): List<String> = Regex("""\d+(?:\.\d+)?""").findAll(text).map { it.value }.toList()
 

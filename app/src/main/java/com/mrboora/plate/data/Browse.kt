@@ -77,10 +77,12 @@ class RestaurantFoods(private val context: Context) {
     fun search(query: String, limit: Int = 30): List<FoodItem> {
         val terms = query.lowercase().replace("'", "").split(' ', ',').filter { it.length > 1 }
         if (terms.isEmpty()) return emptyList()
-        return load().asSequence().map { it.first }.filter { f ->
-            val hay = "${f.brand} ${f.name}".lowercase().replace("'", "")
-            terms.all { Spelling.containsTerm(hay, it) }
-        }.take(limit).toList()
+        // Every word first; close matches (all but one word) after them.
+        return load().asSequence().map { it.first }
+            .map { f -> f to Spelling.matched("${f.brand} ${f.name}".lowercase().replace("'", ""), terms) }
+            .filter { (_, score) -> Spelling.enough(score, terms.size) }
+            .sortedByDescending { it.second }
+            .take(limit).map { it.first }.toList()
     }
 
     companion object {

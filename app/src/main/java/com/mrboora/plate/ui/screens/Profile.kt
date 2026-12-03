@@ -448,7 +448,7 @@ private fun RequestsCard(
                             if (food.brand.isNotBlank()) Text(food.brand, style = MaterialTheme.typography.bodyMedium, color = c.muted)
                             val (usualLabel, g) = com.mrboora.plate.data.Portions.usual(food)
                             Row(verticalAlignment = Alignment.Bottom) {
-                                Text("${if (food.isEstimate) "≈" else ""}${food.kcalFor(g).roundToInt()}", style = PosterType.number)
+                                Text("${if (food.isEstimate) "≈" else ""}${food.kcalFor(com.mrboora.plate.data.Portions.weight(food, g)).roundToInt()}", style = PosterType.number)
                                 Text(" KCAL", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
                             }
                             Text(

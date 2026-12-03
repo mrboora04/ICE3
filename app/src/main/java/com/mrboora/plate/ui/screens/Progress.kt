@@ -230,7 +230,7 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
     PlateCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
+                com.mrboora.plate.ui.components.WholeWordsText(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
                 Text(
                     if (inMonth.isEmpty()) "Nothing logged yet" else "$onTarget of ${inMonth.size} logged days on target",
                     style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted,

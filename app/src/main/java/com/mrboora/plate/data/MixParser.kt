@@ -262,12 +262,14 @@ object MixParser {
      * anything else in Health Canada's file.
      */
     fun parse(
-        text: String,
+        typed: String,
         foods: Map<String, FoodItem>,
         search: (String) -> FoodItem?,
         /** The user's own readings (UserAliases): word → ingredient. */
         usual: Map<String, String> = emptyMap(),
     ): Draft {
+        // "٢ roti" or "२ roti" (a Hindi or Arabic keyboard's digits) reads as "2 roti".
+        val text = Numbers.ascii(typed)
         val pizza = pizzaSize(text)
         // A template (chai, roti meal, sandwich, eggs, rice bowl) brings its own words and amounts.
         val tpl = if (pizza == null && !Mix.isShake(text)) Templates.forText(text) else null

@@ -21,7 +21,7 @@ object Portions {
         val grams: Float,
         /** False when the grams come from a typical density, not this food's own listing. */
         val exact: Boolean,
-        /** "g", or "ml" for drinks (Plate counts drinks 1 ml = 1 g, like the amount box). */
+        /** "g", or "ml" for drinks (drinks are measured in ml; [gramsPerMl] turns that into weight for calories). */
         val unit: String = "g",
     )
 
@@ -259,15 +259,36 @@ object Portions {
      * tablespoon of a spread, one regular piece, a glass of a drink, the food's own serving, or
      * 100 g when there's nothing better. Never a whole cake or a cup of peanut butter.
      */
+    /**
+     * Drinks are measured in ml, but most food lists give nutrition per 100 **g**: 250 ml of milk
+     * weighs 258 g, a cola 260 g, a liqueur more. This is grams per ml for a drink whose values are
+     * per 100 g (from its own listing when it has one: Health Canada's "250 ml = 258 g"), and 1
+     * for everything else (foods are already in grams; online drinks are per 100 ml).
+     */
+    fun gramsPerMl(food: FoodItem): Float =
+        if (food.perItem || food.drink || !isDrink(food)) 1f else density(food).first
+
+    /** The weight the nutrition values apply to, for an amount in the food's own unit (ml for drinks). */
+    fun weight(food: FoodItem, amount: Float): Float = amount * gramsPerMl(food)
+
+    /** One serving in the food's own unit: ml for a drink ("1 cup" is 250 ml, not its 258 g). */
+    fun servingAmount(food: FoodItem): Float {
+        val d = gramsPerMl(food)
+        return if (d == 1f) food.servingG else (food.servingG / d).roundToInt().toFloat()
+    }
+
     fun usual(food: FoodItem): Pair<String, Float> {
         if (food.perItem) return food.servingLabel.ifBlank { "1 item" } to 1f
         if (spoonFood(food)) picks(food)?.let { return "1 tablespoon (${it[1].each.roundToInt()} g)" to it[1].each }
         val u = if (isDrink(food)) "ml" else "g"
-        if (isDrink(food) && food.servingG !in 100f..600f) return "1 glass (250 ml)" to 250f
+        val serving = servingAmount(food)
+        if (isDrink(food) && serving !in 100f..600f) return "1 glass (250 ml)" to 250f
         val label = food.servingLabel.trim()
-        if (label.isNotBlank() && food.servingG in 1f..WHOLE_MAX_G && !Regex("""^\d+\s*(g|ml)$""").matches(label)) {
-            val grams = "${food.servingG.roundToInt()} $u"
-            return (if (grams.replace(" ", "") in label.replace(" ", "")) label else "$label ($grams)") to food.servingG
+        // A drink served as just "250 ml" (Health Canada's milk and juice): that's the glass.
+        if (isDrink(food) && Regex("""^\d+\s*ml$""").matches(label)) return "${serving.roundToInt()} ml" to serving
+        if (label.isNotBlank() && serving in 1f..WHOLE_MAX_G && !Regex("""^\d+\s*(g|ml)$""").matches(label)) {
+            val grams = "${serving.roundToInt()} $u"
+            return (if (grams.replace(" ", "") in label.replace(" ", "")) label else "$label ($grams)") to serving
         }
         return "100 $u" to 100f
     }

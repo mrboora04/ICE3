@@ -74,7 +74,7 @@ private class MixRow(val label: String, food: FoodItem, grams: String, val said:
     /** Typing grams instead of Size · How many. */
     var exact by mutableStateOf(false)
     var types by mutableStateOf<List<Pair<String, FoodItem>>?>(null)
-    val value get() = grams.replace(',', '.').toFloatOrNull()?.takeIf { it > 0f && it <= 3000f }
+    val value get() = grams.toNumber()?.takeIf { it > 0f && it <= 3000f }
 }
 
 /**
@@ -137,7 +137,7 @@ fun ShakeBuilder(
     }
 
     val baseFood = foods?.get(Mix.BASES.first { it.first == base }.second)
-    val ml = baseMl.toFloatOrNull()?.takeIf { it in 0f..2000f }
+    val ml = baseMl.toNumber()?.takeIf { it in 0f..2000f }
     val parts = buildList {
         rows.forEach { r -> r.value?.let { add(Mix.Part(r.food, it)) } }
         if (baseFood != null && ml != null && ml > 0f) add(Mix.Part(baseFood, Mix.mlToGrams(baseFood, ml)))

@@ -71,6 +71,8 @@ object FoodCatalog {
     fun search(q: String): List<FoodItem> {
         val terms = q.trim().lowercase().split(" ").filter { it.isNotBlank() }
         if (terms.isEmpty()) return emptyList()
-        return foods.filter { food -> terms.all { food.name.lowercase().contains(it) } }
+        return foods.map { it to Spelling.matched(it.name.lowercase(), terms) }
+            .filter { (_, score) -> Spelling.enough(score, terms.size) }
+            .sortedByDescending { it.second }.map { it.first }
     }
 }

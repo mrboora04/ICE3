@@ -16,7 +16,12 @@ class MainActivity : ComponentActivity() {
         takeShortcut(intent)
         takeInstallStatus(intent)
         com.mrboora.plate.widget.Shortcuts.publish(this)
-        setContent { PlateTheme { PlateApp() } }
+        // Plate's words are English, so the layout stays left-to-right on Arabic, Hebrew and Urdu phones.
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) { PlateTheme { PlateApp() } }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

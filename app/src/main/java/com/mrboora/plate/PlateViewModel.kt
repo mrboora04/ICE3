@@ -106,7 +106,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             FoodEntry(
                 day = today(), meal = Meal.forNow(), name = food.name, brand = food.brand, grams = grams,
                 unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g", portion = grams,
-                kcal = food.kcalFor(grams), protein = food.proteinFor(grams), carbs = food.carbsFor(grams), fat = food.fatFor(grams),
+                kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
+                carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
             )
         )
         rememberFood(food)
@@ -227,14 +228,17 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         if (logWeight) dao.saveWeight(WeightEntry(today(), profile.weightKg))
     }
 
+    /** ml of a drink → the grams its per-100 g values need (250 ml milk = 258 g); anything else as is. */
+    private fun w(food: FoodItem, amount: Float) = com.mrboora.plate.data.Portions.weight(food, amount)
+
     fun addEntry(meal: Meal, food: FoodItem, grams: Float) = viewModelScope.launch {
         dao.addEntry(
             FoodEntry(
                 day = _day.value, meal = meal, name = food.name, brand = food.brand, grams = grams,
                 unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g",
                 portion = grams,
-                kcal = food.kcalFor(grams), protein = food.proteinFor(grams),
-                carbs = food.carbsFor(grams), fat = food.fatFor(grams),
+                kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
+                carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
             )
         )
         rememberFood(food)
@@ -335,7 +339,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteWeight(entry: WeightEntry) = viewModelScope.launch { dao.deleteWeight(entry) }
 
     suspend fun searchLocal(query: String): List<FoodItem> {
-        val q = query.trim()
+        val q = com.mrboora.plate.data.Numbers.ascii(query).trim()
         if (q.isEmpty()) return emptyList()
         val saved = withContext(Dispatchers.Default) { dao.searchSaved(q).map(::current) }
         val keys = saved.map { it.key }.toMutableSet()

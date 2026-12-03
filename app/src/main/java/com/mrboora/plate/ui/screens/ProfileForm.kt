@@ -55,7 +55,7 @@ import com.mrboora.plate.ui.components.PlateCard
 import com.mrboora.plate.ui.components.TABULAR
 import com.mrboora.plate.ui.theme.Plate
 
-fun String.toNumber(): Float? = trim().replace(',', '.').toFloatOrNull()
+fun String.toNumber(): Float? = com.mrboora.plate.data.Numbers.parse(this)
 
 /** Up to two decimals, trailing zeros dropped: 80 → "80", 0.25 → "0.25", 79.9 → "79.9". */
 fun Float.clean(): String = "%.2f".format(java.util.Locale.US, this).trimEnd('0').trimEnd('.')
@@ -95,7 +95,7 @@ fun ProfileForm(initial: Profile?, saveLabel: String, onUnits: (Units.Prefs) -> 
     // A box left as it was keeps its exact saved value: 2,500 ml shows as 84.5 fl oz, which
     // would come back as 2,499 ml.
     fun <T> same(shown: String, metric: T?, show: (T) -> String): T? = metric?.takeIf { shown == show(it) }
-    val ageN = age.trim().toIntOrNull()
+    val ageN = age.toNumber()?.takeIf { it % 1f == 0f }?.toInt()
     val heightN = if (u.height == Units.Height.CM) same(height, initial?.heightCm) { it.roundToInt().toString() } ?: height.toNumber()
     else same("$feet $inches", initial?.heightCm) { feetInches(it).let { (f, i) -> "$f $i" } }
         ?: feet.toNumber()?.let { f -> cmFrom(f, inches.toNumber() ?: 0f) }

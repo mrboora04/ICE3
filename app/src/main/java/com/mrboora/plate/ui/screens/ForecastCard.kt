@@ -238,8 +238,8 @@ private fun WorkoutDialog(weightKg: Float, onDismiss: () -> Unit, onSave: (Strin
     var minutes by remember { mutableStateOf("30") }
     var fromWatch by remember { mutableStateOf(false) }
     var watchKcal by remember { mutableStateOf("") }
-    val m = minutes.toIntOrNull()?.takeIf { it in 1..600 }
-    val kcal = if (fromWatch) watchKcal.toIntOrNull()?.takeIf { it in 1..5000 } else m?.let { Workouts.kcal(kind, it, weightKg) }
+    val m = minutes.toNumber()?.toInt()?.takeIf { it in 1..600 }
+    val kcal = if (fromWatch) watchKcal.toNumber()?.toInt()?.takeIf { it in 1..5000 } else m?.let { Workouts.kcal(kind, it, weightKg) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add a workout") },

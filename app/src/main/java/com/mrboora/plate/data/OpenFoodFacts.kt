@@ -99,7 +99,7 @@ object OpenFoodFacts {
         val drink = p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || packMl != null
         val servingLabel = p.optString("serving_size").ifBlank { if (drink && packMl != null) "1 (${packMl.toInt()} ml)" else "" }
         val servingAmount = if (drink && !p.has("serving_quantity") && packMl != null) packMl else serving
-        return FoodItem(
+        val item = FoodItem(
             name = name,
             brand = brand,
             kcal100 = kcal.toFloat(),
@@ -111,6 +111,11 @@ object OpenFoodFacts {
             source = FoodItem.Source.ONLINE,
             drink = drink,
         )
+        // A drink is measured in ml, so its values are kept per 100 ml. A label that gives them per
+        // 100 g (some milks and juices) is turned into per 100 ml with the drink's weight per ml.
+        if (!drink || p.optString("nutrition_data_per") == "100ml") return item
+        val d = Portions.density(item.copy(drink = false)).first
+        return item.copy(kcal100 = item.kcal100 * d, protein100 = item.protein100 * d, carbs100 = item.carbs100 * d, fat100 = item.fat100 * d)
     }
 
     private val ML = Regex("""(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l)\b""")

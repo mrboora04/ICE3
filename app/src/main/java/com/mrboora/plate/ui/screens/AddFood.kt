@@ -312,9 +312,13 @@ fun AddFoodScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(title.uppercase(), style = PosterType.section, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(dayText, style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    // The bar is a fixed height: two lines of the phone's biggest text don't fit, so
+                    // its text grows to 1.3× at most.
+                    com.mrboora.plate.ui.components.CappedText(1.3f) {
+                        Column {
+                            Text(title.uppercase(), style = PosterType.section, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(dayText, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1)
+                        }
                     }
                 },
                 navigationIcon = {
@@ -474,7 +478,7 @@ fun AddFoodScreen(
                         Text(if (how.count { it == '=' } > 1) how.substringBefore(" = ") + " = " + how.substringAfterLast(" = ") else how,
                             style = MaterialTheme.typography.bodySmall, color = c.muted)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                            Button({ onAdd(food, grams); onBack() }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
+                            Button({ onAdd(food, grams / Portions.gramsPerMl(food)); onBack() }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
                             TextButton({ pickedAmount = grams; pickedFrom = null; picked = food }) { Text("Change") }
                         }
                     }
@@ -586,13 +590,13 @@ private fun BuilderTile(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         // Narrow enough that the next tile peeks in at the edge, so it's clear the row scrolls.
-        modifier = Modifier.width(76.dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Make $label", onClick = onClick).padding(vertical = 4.dp),
+        modifier = Modifier.width(76.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Make $label", onClick = onClick).padding(vertical = 4.dp),
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(c.card), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = c.accent, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        com.mrboora.plate.ui.components.WholeWordsText(label, style = MaterialTheme.typography.labelMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
     }
 }
 
@@ -650,7 +654,7 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
                 // (a tablespoon of peanut butter, 5 cubes of paneer), not per 100 g.
                 val (usualLabel, usualAmount) = remember(food) { Portions.usual(food) }
                 MenuLine(
-                    food.name, "$approx${food.kcalFor(usualAmount).roundToInt()}", unit = "KCAL",
+                    food.name, "$approx${food.kcalFor(Portions.weight(food, usualAmount)).roundToInt()}", unit = "KCAL",
                     numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp), maxLines = 2,
                 )
                 val parts = buildList {
@@ -692,7 +696,7 @@ internal fun AmountSheet(
     var text by remember(food) {
         mutableStateOf(initial?.clean() ?: when {
             food.perItem -> "1"
-            else -> (Portions.picks(food)?.get(1)?.each ?: food.servingG).clean()
+            else -> (Portions.picks(food)?.get(1)?.each ?: Portions.servingAmount(food)).clean()
         })
     }
     var exact by remember(food) { mutableStateOf(false) }
@@ -742,7 +746,7 @@ internal fun AmountSheet(
                 // Drinks in ml (glass, can and bottle are under Pour); food in grams.
                 val drink = Portions.isDrink(food)
                 val u = if (drink) "ml" else "g"
-                val serving = food.servingG
+                val serving = Portions.servingAmount(food)
                 val label = food.servingLabel
                 // No serving of its own: just "100 g", not "1 serving (100 g)".
                 FilterChip(g == serving, { text = serving.clean() }, label = {
@@ -761,7 +765,8 @@ internal fun AmountSheet(
             // Cups, spoons and the hand guide are for foods you measure, not ones you count.
             if (picks == null) PortionHelper(food, g) { text = it.clean() }
             Spacer(Modifier.height(16.dp))
-            val gg = g ?: 0f
+            // Drinks: typed ml → the weight the per-100 g values are for (250 ml milk = 258 g).
+            val gg = Portions.weight(chosen, g ?: 0f)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Num("kcal", chosen.kcalFor(gg), estimated = chosen.isEstimate)
                 Num("Protein", chosen.proteinFor(gg), "g", 'p' in chosen.unknown, 'p' in chosen.estimated)
@@ -977,7 +982,9 @@ internal fun PortionHelper(food: FoodItem, current: Float?, onPick: (Float) -> U
         }
     }
     Text(
-        if (Portions.isDrink(food)) "Drinks are counted in ml."
+        if (Portions.isDrink(food)) Portions.gramsPerMl(food).let { d ->
+            if (d == 1f) "Drinks are measured in ml." else "Drinks are measured in ml. Calories use their weight: 250 ml = ${(250f * d).roundToInt()} g."
+        }
         else if (exact) "Grams use this food's own Health Canada measure. Cups are 250 ml."
         else "≈ uses a typical weight for this kind of food. Cups are 250 ml.",
         style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp),
