@@ -84,14 +84,15 @@ object OpenFoodFacts {
             n.has("energy_100g") -> n.optDouble("energy_100g") / 4.184
             else -> return null
         }
-        if (kcal.isNaN()) return null
+        // Impossible numbers (nothing has more than pure fat's 900 kcal per 100 g) mean a broken entry.
+        if (kcal.isNaN() || kcal < 0 || kcal > 950) return null
         val serving = p.optDouble("serving_quantity", 100.0).let { if (it.isNaN() || it <= 0) 100.0 else it }
         // The new search service returns brands as an array, the classic API as a comma-separated string.
         val brand = when (val b = p.opt("brands")) {
             is JSONArray -> b.optString(0)
             is String -> b.split(",").first()
             else -> ""
-        }.trim()
+        }.trim().let(::brandName)
         // A drink when its label says so: nutrition per 100 ml, a drink category, or a pack in ml.
         val cats = p.optJSONArray("categories_tags")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         val packMl = ML.find(p.optString("quantity").lowercase())?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.times(UNIT_ML.getValue(m.groupValues[2])) }
@@ -119,6 +120,10 @@ object OpenFoodFacts {
         "en:beverages", "en:alcoholic-beverages", "en:beers", "en:wines", "en:sodas", "en:juices", "en:fruit-juices",
         "en:waters", "en:milks", "en:plant-milks", "en:coffee-drinks", "en:tea-based-beverages", "en:energy-drinks", "en:spirits",
     )
+
+    /** Some entries give a tag instead of a name ("yard-house"): show it as "Yard House". */
+    internal fun brandName(b: String): String =
+        if (Regex("""^[a-z0-9]+(-[a-z0-9]+)+$""").matches(b)) b.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else b
 
     private fun Double.orZero() = if (isNaN()) 0f else toFloat()
 

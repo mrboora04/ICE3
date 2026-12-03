@@ -254,6 +254,24 @@ object Portions {
         return listOf("Whole" to food, "White" to other)
     }
 
+    /**
+     * The amount people usually have, for showing calories on a food's row: one item, one
+     * tablespoon of a spread, one regular piece, a glass of a drink, the food's own serving, or
+     * 100 g when there's nothing better. Never a whole cake or a cup of peanut butter.
+     */
+    fun usual(food: FoodItem): Pair<String, Float> {
+        if (food.perItem) return food.servingLabel.ifBlank { "1 item" } to 1f
+        if (spoonFood(food)) picks(food)?.let { return "1 tablespoon (${it[1].each.roundToInt()} g)" to it[1].each }
+        val u = if (isDrink(food)) "ml" else "g"
+        if (isDrink(food) && food.servingG !in 100f..600f) return "1 glass (250 ml)" to 250f
+        val label = food.servingLabel.trim()
+        if (label.isNotBlank() && food.servingG in 1f..WHOLE_MAX_G && !Regex("""^\d+\s*(g|ml)$""").matches(label)) {
+            val grams = "${food.servingG.roundToInt()} $u"
+            return (if (grams.replace(" ", "") in label.replace(" ", "")) label else "$label ($grams)") to food.servingG
+        }
+        return "100 $u" to 100f
+    }
+
     /** Hand guide: no scales or cups needed. Empty for drinks and per-item foods. */
     fun hand(food: FoodItem): List<Portion> {
         if (food.perItem || isDrink(food)) return emptyList()

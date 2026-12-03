@@ -406,10 +406,17 @@ private fun RequestsCard(
     val c = Plate.colors
     val context = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf<com.mrboora.plate.data.FoodRequest?>(null) }
+    var all by remember { mutableStateOf(false) }
+    // What needs attention first: waiting, then added (ready to log), then sent by email, then logged.
+    val sorted = remember(requests) {
+        requests.sortedWith(compareBy<com.mrboora.plate.data.FoodRequest> {
+            when { it.logged -> 3; it.done -> 1; it.trackable -> 0; else -> 2 }
+        }.thenByDescending { it.createdAt })
+    }
     PlateCard(modifier) {
         Eyebrow("Your requests")
         Spacer(Modifier.height(4.dp))
-        requests.take(10).forEach { r ->
+        (if (all) sorted else sorted.take(5)).forEach { r ->
             Row(
                 Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { open = r }.padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -425,6 +432,7 @@ private fun RequestsCard(
                 Text(word, style = MaterialTheme.typography.labelLarge, color = color)
             }
         }
+        if (sorted.size > 5) TextButton({ all = !all }, contentPadding = PaddingValues(0.dp)) { Text(if (all) "Show fewer" else "Show all ${sorted.size}") }
     }
     open?.let { r ->
         // The one surface that opens: the food's numbers and its single action.
@@ -438,14 +446,14 @@ private fun RequestsCard(
                     when {
                         food != null -> {
                             if (food.brand.isNotBlank()) Text(food.brand, style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                            val g = if (food.perItem) 1f else food.servingG
+                            val (usualLabel, g) = com.mrboora.plate.data.Portions.usual(food)
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("${if (food.isEstimate) "≈" else ""}${food.kcalFor(g).roundToInt()}", style = PosterType.number)
                                 Text(" KCAL", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
                             }
                             Text(
                                 "P ${food.proteinFor(g).roundToInt()} g · C ${food.carbsFor(g).roundToInt()} g · F ${food.fatFor(g).roundToInt()} g · " +
-                                    (if (food.perItem) food.servingLabel else "${food.servingLabel.ifBlank { "1 serving" }} (${g.roundToInt()} g)") +
+                                    usualLabel +
                                     if (food.isEstimate) " · estimate" else "",
                                 style = MaterialTheme.typography.bodySmall, color = c.muted,
                             )

@@ -136,6 +136,31 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { }
+    // Earn the yes before asking: Plate's own reason first, Android's prompt only after "Yes".
+    var notifyAsk by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null) }
+    fun askNotify(spot: String, reason: String) {
+        if (com.mrboora.plate.data.NotifyAsk.needed(context) && !com.mrboora.plate.data.NotifyAsk.declined(context, spot)) notifyAsk = spot to reason
+    }
+    notifyAsk?.let { (spot, reason) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { notifyAsk = null },
+            title = { Text("Turn on notifications?") },
+            text = { Text(reason) },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    notifyAsk = null
+                    notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text("Yes, tell me") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ notifyAsk = null; com.mrboora.plate.data.NotifyAsk.decline(context, spot) }) { Text("Not now") }
+            },
+        )
+    }
+    // After a few days of real use: updates are worth a note.
+    androidx.compose.runtime.LaunchedEffect(history.count { it.kcal > 0f } >= 3) {
+        if (history.count { it.kcal > 0f } >= 3) askNotify("updates", "Get a note when a new version of Plate is ready? It installs from inside the app, when you choose.")
+    }
 
     // One-off messages from the app (e.g. "removed the old installer").
     val notice by vm.notice.collectAsStateWithLifecycle()
@@ -236,8 +261,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     /** Saves the request (so we can notify when it's added) and opens a pre-filled email. */
     fun sendRequest(restaurant: String, item: String, details: String) {
         vm.saveRequest(restaurant, item, details)
-        if (android.os.Build.VERSION.SDK_INT >= 33) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         val what = listOf(item, restaurant).filter { it.isNotBlank() }.joinToString(" from ").ifBlank { details.take(40) }
+        askNotify("requests", "Want a heads-up when “$what” is in Plate? You'll see it straight away and can add it in one tap.")
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
             .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.mrboora.plate.data.Requests.EMAIL))
@@ -374,7 +399,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                                 if (on) vm.lockSelfies()
                             },
                             onReminder = { on, h ->
-                                if (on && android.os.Build.VERSION.SDK_INT >= 33) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                if (on) askNotify("selfie", "A nudge at ${if (h == 0) 12 else if (h > 12) h - 12 else h} ${if (h < 12) "AM" else "PM"} if you haven't taken today's selfie. It needs notifications on.")
                                 com.mrboora.plate.data.Selfies.setReminder(context, on, h); selfieReminder = on; selfieHour = h
                             },
                             onDeleteAll = {

@@ -635,4 +635,25 @@ class NutritionTest {
         val f = F.today(p, 110f, 2200f, 300f, today)
         assertEquals(2200f, F.dailyLife(p, f.settlesKg) + 300f, 0.5f)
     }
+
+    @Test
+    fun rowsShowCaloriesForTheUsualAmount() {
+        fun f(name: String, label: String, g: Float, kcal: Float = 100f, perItem: Boolean = false) =
+            FoodItem(name, kcal100 = kcal, protein100 = 1f, carbs100 = 1f, fat100 = 1f, servingG = g, servingLabel = label, perItem = perItem)
+        // Peanut butter: a tablespoon, never the Health Canada cup.
+        val pb = f("Peanut butter, reduced sugar", "250 ml", 270f, 650f)
+        assertTrue(Portions.usual(pb).first.startsWith("1 tablespoon"))
+        // Paneer: its own serving.
+        assertEquals("5 cubes (50 g)" to 50f, Portions.usual(f("Paneer", "5 cubes", 50f, 296f)))
+        // A whole cake: 100 g, not 1.1 kg.
+        assertEquals("100 g" to 100f, Portions.usual(f("Cake, sponge, homemade", "1 cake", 756f)))
+        // A menu item: one of it.
+        assertEquals("1 sandwich" to 1f, Portions.usual(f("Egg McMuffin", "1 sandwich", 133f, 290f, perItem = true)))
+        // A label that's just a weight: no "100g (100 g)".
+        assertEquals("100 g" to 100f, Portions.usual(f("Granola", "100g", 100f)))
+        // Online data tidied: a tag becomes a name; impossible calories are dropped.
+        assertEquals("Yard House", com.mrboora.plate.data.OpenFoodFacts.brandName("yard-house"))
+        assertEquals("Tim Hortons", com.mrboora.plate.data.OpenFoodFacts.brandName("Tim Hortons"))
+        assertNull(com.mrboora.plate.data.OpenFoodFacts.parse(org.json.JSONObject("""{"product_name":"Bad","nutriments":{"energy-kcal_100g":3040}}""")))
+    }
 }

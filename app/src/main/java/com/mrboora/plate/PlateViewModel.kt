@@ -101,7 +101,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Log it" from a request's pop-up: one serving, today; the list shows it as logged. */
     fun logRequest(r: com.mrboora.plate.data.FoodRequest, food: FoodItem) = viewModelScope.launch {
-        val grams = if (food.perItem) 1f else food.servingG
+        val grams = com.mrboora.plate.data.Portions.usual(food).second
         dao.addEntry(
             FoodEntry(
                 day = today(), meal = Meal.forNow(), name = food.name, brand = food.brand, grams = grams,

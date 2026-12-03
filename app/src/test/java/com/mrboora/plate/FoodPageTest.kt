@@ -78,4 +78,22 @@ class FoodPageTest {
         assertTrue(rule.onAllNodesWithText("Recent and your foods", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(null, added)
     }
+
+    /** The + on a row adds exactly what the row shows (a tablespoon of peanut butter, not the 270 g "cup" serving). */
+    @Test fun plusAddsTheAmountTheRowShows() {
+        val pb = FoodItem("Peanut butter, reduced sugar", kcal100 = 650f, protein100 = 25f, carbs100 = 20f, fat100 = 50f, servingG = 270f, servingLabel = "250 ml")
+        rule.setContent {
+            PlateTheme {
+                AddFoodScreen(
+                    Meal.SNACK, "Today", listOf(pb),
+                    { emptyList() }, { Result.success(emptyList()) }, { Result.success(null) }, { emptyList() }, { emptyList() }, { emptyList() },
+                    { null }, { _, _, _ -> }, {}, {}, { f, g -> added = f to g }, {},
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Add Peanut butter, reduced sugar").performClick()
+        rule.waitForIdle()
+        assertEquals(com.mrboora.plate.data.Portions.usual(pb).second, added!!.second, 0.01f)
+        assertTrue(added!!.second < 30f)
+    }
 }

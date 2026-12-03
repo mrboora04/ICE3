@@ -130,4 +130,13 @@ class WidgetStateTest {
         assertTrue(back.done && back.logged)
         assertEquals("Ingredients\tBanana Skin", back.addedAs)
     }
+
+    @Test
+    fun notNowIsRememberedPerSpot() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val N = com.mrboora.plate.data.NotifyAsk
+        N.decline(ctx, "requests")
+        assertTrue(N.declined(ctx, "requests"))
+        assertTrue(!N.declined(ctx, "selfie"))
+    }
 }

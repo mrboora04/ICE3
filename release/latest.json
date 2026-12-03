@@ -1,11 +1,11 @@
 {
-  "versionCode": 66,
-  "versionName": "2.15.22",
+  "versionCode": 67,
+  "versionName": "2.15.23",
   "notes": [
-    "Drinks are measured in ml everywhere (a beer is poured, not spooned)",
-    "Requests are marked added only when it's really the food you asked for",
-    "Plate is signed with its own key: Android shows it as safe"
+    "Foods show calories for the amount you'd really have (a tablespoon, one roti), and + adds exactly that",
+    "Drinks in ml; requests match only what you asked for; safer forecast from fully logged days",
+    "Plate asks before notifications, in its own words, only when they help"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "fb285b690e67bb432d292b4013908fe26965f448a34301df9483415b64e9b1a7"
+  "sha256": "e919115860d347c12f8abd2adca4ca2366c32fe12375c76e0f3baf81d7865adb"
 }

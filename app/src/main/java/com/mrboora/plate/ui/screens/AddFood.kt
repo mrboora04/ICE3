@@ -257,7 +257,8 @@ fun AddFoodScreen(
 
     /** Logs the usual serving straight away: one item, or the food's serving size in grams. */
     fun quickAdd(food: FoodItem) {
-        onAdd(food, if (food.perItem) 1f else food.servingG)
+        // Exactly what the row shows: a tablespoon of peanut butter, one roti, 100 g of cake.
+        onAdd(food, Portions.usual(food).second)
         onBack()
     }
 
@@ -469,7 +470,9 @@ fun AddFoodScreen(
                     val (grams, how) = amt
                     PlateCard(Modifier.padding(top = 8.dp), padding = 14.dp) {
                         Text(food.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(how, style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        // The plain answer first ("2 spoons (tablespoon, 15 ml) = 32 g"); the ml × density step is in the sheet.
+                        Text(if (how.count { it == '=' } > 1) how.substringBefore(" = ") + " = " + how.substringAfterLast(" = ") else how,
+                            style = MaterialTheme.typography.bodySmall, color = c.muted)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                             Button({ onAdd(food, grams); onBack() }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
                             TextButton({ pickedAmount = grams; pickedFrom = null; picked = food }) { Text("Change") }
@@ -643,16 +646,18 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 val approx = if (food.isEstimate) "≈" else ""
-                // Menu board: the name, dots, and the calories like a price.
+                // Menu board: the name, dots, and the calories for the amount people usually have
+                // (a tablespoon of peanut butter, 5 cubes of paneer), not per 100 g.
+                val (usualLabel, usualAmount) = remember(food) { Portions.usual(food) }
                 MenuLine(
-                    food.name, "$approx${food.kcal100.roundToInt()}", unit = if (food.perItem) "KCAL" else "/100 G",
+                    food.name, "$approx${food.kcalFor(usualAmount).roundToInt()}", unit = "KCAL",
                     numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp), maxLines = 2,
                 )
                 val parts = buildList {
+                    add(usualLabel)
                     if (food.brand.isNotBlank()) add(food.brand)
                     if (food.isEstimate) add("estimate")
                     if (food.source == FoodItem.Source.CUSTOM) add("your food")
-                    if (food.servingLabel.isNotBlank()) add(if (food.perItem) food.servingLabel else "${food.servingLabel} = ${food.servingG.roundToInt()} g")
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -718,8 +723,10 @@ internal fun AmountSheet(
                     else "$count ${picks[sizeIdx].hint}${if (count > 1) "s" else ""} = ${(g ?: 0f).clean()} g",
                     style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp),
                 )
-                TextButton({ exact = true }, contentPadding = PaddingValues(0.dp)) { Text("Exact grams") }
+                TextButton({ exact = true }, contentPadding = PaddingValues(0.dp)) { Text(if (Portions.isDrink(chosen)) "Exact ml" else "Exact grams") }
             } else {
+            // Typed grams can go back to Size · How many.
+            if (exact && picks != null) TextButton({ exact = false }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back to sizes") }
             OutlinedTextField(
                 value = text, onValueChange = { text = it },
                 label = { Text(if (food.perItem) "How many" else if (Portions.isDrink(food)) "Amount (ml)" else "Amount (g)") }, singleLine = true,
@@ -736,8 +743,15 @@ internal fun AmountSheet(
                 val drink = Portions.isDrink(food)
                 val u = if (drink) "ml" else "g"
                 val serving = food.servingG
-                val label = food.servingLabel.ifBlank { "serving" }
-                FilterChip(g == serving, { text = serving.clean() }, label = { Text(if (label.contains(serving.clean()) && label.contains(u)) "1 · $label" else "1 $label (${serving.clean()} $u)") })
+                val label = food.servingLabel
+                // No serving of its own: just "100 g", not "1 serving (100 g)".
+                FilterChip(g == serving, { text = serving.clean() }, label = {
+                    Text(when {
+                        label.isBlank() || Regex("""^\d+\s*(g|ml)$""").matches(label.trim()) -> "${serving.clean()} $u"
+                        label.contains(serving.clean()) && label.contains(u) -> "1 · $label"
+                        else -> "1 $label (${serving.clean()} $u)"
+                    })
+                })
                 if (serving != 100f) FilterChip(g == serving * 2, { text = (serving * 2).clean() }, label = { Text("× 2") })
                 if (!drink) listOf(50f, 100f, 200f).filter { it != serving }.forEach { v ->
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} g") })
