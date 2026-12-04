@@ -258,11 +258,41 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
         }
     }
 
-    /** Saves the request (so we can notify when it's added) and opens a pre-filled email. */
-    fun sendRequest(restaurant: String, item: String, details: String) {
+    // ---- Food requests. Plate can't see whether the email was sent, so it asks when you come back,
+    // and only then saves the request (Profile's "Waiting") and offers a heads-up when it's in.
+    // Before (test 2.15.24), a discarded email still showed as Waiting, and the notification
+    // question popped up behind the email app.
+    var sentCheck by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
+    var awaitingEmail by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
+    fun requestLabel(restaurant: String, item: String, details: String) =
+        listOf(item, restaurant).filter { it.isNotBlank() }.joinToString(" from ").ifBlank { details.take(40) }
+    fun keepRequest(restaurant: String, item: String, details: String) {
         vm.saveRequest(restaurant, item, details)
-        val what = listOf(item, restaurant).filter { it.isNotBlank() }.joinToString(" from ").ifBlank { details.take(40) }
-        askNotify("requests", "Want a heads-up when “$what” is in Plate? You'll see it straight away and can add it in one tap.")
+        askNotify("requests", "Want a heads-up when “${requestLabel(restaurant, item, details)}” is in Plate? You'll see it straight away and can add it in one tap.")
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            // Back from the email app: ask whether it went.
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaitingEmail != null) { sentCheck = awaitingEmail; awaitingEmail = null }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    sentCheck?.let { (restaurant, item, details) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { sentCheck = null },
+            title = { Text("Did the request go?") },
+            text = { Text("Plate can't see your email app. If you sent it, Plate keeps “${requestLabel(restaurant, item, details)}” under Your requests on Profile and watches for it.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({ sentCheck = null; keepRequest(restaurant, item, details) }) { Text("Yes, I sent it") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ sentCheck = null }) { Text("No") } },
+        )
+    }
+
+    /** Opens a pre-filled email; the request is saved once you say it was sent. */
+    fun sendRequest(restaurant: String, item: String, details: String) {
+        val what = requestLabel(restaurant, item, details)
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
             .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.mrboora.plate.data.Requests.EMAIL))
@@ -273,8 +303,12 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     (if (details.isNotBlank()) "\nDetails: ${details.trim()}" else "") + "\n\nPlate $version",
             )
         try {
+            awaitingEmail = listOf(restaurant, item, details)
             context.startActivity(email)
         } catch (e: android.content.ActivityNotFoundException) {
+            // No email app: nothing was sent, but keep the request so the phone still watches for it.
+            awaitingEmail = null
+            keepRequest(restaurant, item, details)
             scope.launch { snackbar.showSnackbar("No email app found. Request saved; email ${com.mrboora.plate.data.Requests.EMAIL}.") }
         }
     }
