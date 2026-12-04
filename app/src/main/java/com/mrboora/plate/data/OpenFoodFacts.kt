@@ -9,7 +9,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import kotlin.math.roundToInt
 
 /** Food search using the open Open Food Facts database (data under the ODbL). */
 object OpenFoodFacts {
@@ -21,10 +20,12 @@ object OpenFoodFacts {
      * Uses the newer search service first; the classic search.pl endpoint is often
      * overloaded (HTTP 503), so it is only a fallback.
      */
-    suspend fun search(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String): List<FoodItem> = NutritionCheck.clean(listings(query))
+
+    /** Every matching listing, unchecked: [OnlineFoods] checks them together with USDA's. */
+    suspend fun listings(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val raw = searchRaw(q)
-        dedupe(relevant(raw, query))
+        relevant(searchRaw(q), query)
     }
 
     private val STOP = setOf("the", "and", "with", "of", "from", "at", "in", "a", "an")
@@ -60,6 +61,7 @@ object OpenFoodFacts {
         }
     }
 
+    /** A scanned product is shown even when its numbers don't add up ([FoodItem.quality]), with a warning. */
     suspend fun barcode(code: String): FoodItem? = withContext(Dispatchers.IO) {
         val clean = code.filter { it.isDigit() }
         if (clean.isEmpty()) return@withContext null
@@ -73,20 +75,18 @@ object OpenFoodFacts {
 
     private fun parseList(arr: JSONArray?): List<FoodItem> {
         if (arr == null) return emptyList()
-        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parse) }.distinctBy { it.key }
+        // Same-named listings with different numbers all stay: the checks compare them.
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parse) }
     }
 
     internal fun parse(p: JSONObject): FoodItem? {
         val name = p.optString("product_name").trim()
         if (name.isEmpty()) return null
         val n = p.optJSONObject("nutriments") ?: return null
-        val kcal = when {
-            n.has("energy-kcal_100g") -> n.optDouble("energy-kcal_100g")
-            n.has("energy_100g") -> n.optDouble("energy_100g") / 4.184
-            else -> return null
-        }
+        fun num(k: String) = if (n.has(k)) n.optDouble(k).takeUnless { it.isNaN() } else null
+        val kcal = num("energy-kcal_100g") ?: num("energy-kj_100g")?.div(4.184) ?: num("energy_100g")?.div(4.184) ?: return null
         // Impossible numbers (nothing has more than pure fat's 900 kcal per 100 g) mean a broken entry.
-        if (kcal.isNaN() || kcal < 0 || kcal > 950) return null
+        if (kcal < 0 || kcal > 950) return null
         val serving = p.optDouble("serving_quantity", 100.0).let { if (it.isNaN() || it <= 0) 100.0 else it }
         // The new search service returns brands as an array, the classic API as a comma-separated string.
         val brand = when (val b = p.opt("brands")) {
@@ -97,30 +97,69 @@ object OpenFoodFacts {
         // A drink when its label says so: nutrition per 100 ml, a drink category, or a pack in ml.
         val cats = p.optJSONArray("categories_tags")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         val packMl = ML.find(p.optString("quantity").lowercase())?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.times(UNIT_ML.getValue(m.groupValues[2])) }
-        val drink = p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || packMl != null
-        val servingLabel = p.optString("serving_size").ifBlank { if (drink && packMl != null) "1 (${packMl.toInt()} ml)" else "" }
-        val servingAmount = if (drink && !p.has("serving_quantity") && packMl != null) packMl else serving
-        val item = FoodItem(
+        // A pack in ml alone doesn't make a drink: oil, syrup and ketchup come in bottles too.
+        val drink = p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || (packMl != null && kcal <= 150)
+        val (servingLabel, servingAmount) = drinkServing(drink, packMl, p.optString("serving_size"), p.optString("quantity"), cats, serving, p.has("serving_quantity"))
+        val unknown = buildString {
+            if (num("proteins_100g") == null) append('p')
+            if (num("carbohydrates_100g") == null) append('c')
+            if (num("fat_100g") == null) append('f')
+        }
+        val raw = FoodItem(
             name = name,
             brand = brand,
             kcal100 = kcal.toFloat(),
-            protein100 = n.optDouble("proteins_100g", 0.0).orZero(),
-            carbs100 = n.optDouble("carbohydrates_100g", 0.0).orZero(),
-            fat100 = n.optDouble("fat_100g", 0.0).orZero(),
+            protein100 = (num("proteins_100g") ?: 0.0).toFloat(),
+            carbs100 = (num("carbohydrates_100g") ?: 0.0).toFloat(),
+            fat100 = (num("fat_100g") ?: 0.0).toFloat(),
             servingG = servingAmount.toFloat(),
             servingLabel = servingLabel,
             source = FoodItem.Source.ONLINE,
+            unknown = unknown,
             drink = drink,
+            micros = Micro.fromOpenFoodFacts(n),
+            origin = "Open Food Facts",
         )
+        // Checked before the ml conversion below: the label's own numbers must add up.
+        val item = raw.copy(quality = NutritionCheck.score(raw, (num("alcohol_100g") ?: 0.0).toFloat()) ?: NutritionCheck.REJECTED)
         // A drink is measured in ml, so its values are kept per 100 ml. A label that gives them per
         // 100 g (some milks and juices) is turned into per 100 ml with the drink's weight per ml.
         if (!drink || p.optString("nutrition_data_per") == "100ml") return item
         val d = Portions.density(item.copy(drink = false)).first
-        return item.copy(kcal100 = item.kcal100 * d, protein100 = item.protein100 * d, carbs100 = item.carbs100 * d, fat100 = item.fat100 * d)
+        return item.copy(
+            kcal100 = item.kcal100 * d, protein100 = item.protein100 * d, carbs100 = item.carbs100 * d, fat100 = item.fat100 * d,
+            micros = item.micros.mapValues { it.value * d },
+        )
     }
 
-    private val ML = Regex("""(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l)\b""")
-    private val UNIT_ML = mapOf("ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0)
+    /**
+     * The serving for a drink: a single can or bottle (up to 750 ml) is what people have, even when
+     * its label gives nutrition "per 250 ml glass" (test run: a 355 ml can shown as a 250 ml glass).
+     * Big bottles keep the label's serving. Foods keep theirs.
+     */
+    internal fun drinkServing(
+        drink: Boolean, packMl: Double?, servingSize: String, quantity: String, cats: List<String>,
+        serving: Double, hasServing: Boolean,
+    ): Pair<String, Double> {
+        if (!drink || packMl == null) return servingSize to serving
+        if (packMl in 150.0..750.0) {
+            val text = "$servingSize $quantity".lowercase()
+            val container = when {
+                Regex("\\b(can|cans|canette|lata|tin)\\b").containsMatchIn(text) -> "can"
+                Regex("\\b(bottle|bouteille|btl)\\b").containsMatchIn(text) -> "bottle"
+                Regex("\\b(carton|box|brick|pouch|tetra)\\b").containsMatchIn(text) -> "carton"
+                packMl <= 375.0 && cats.any { it in CANNED } -> "can"
+                else -> "bottle"
+            }
+            return "1 $container (${packMl.toInt()} ml)" to packMl
+        }
+        return if (hasServing && servingSize.isNotBlank()) servingSize to serving else "1 glass (250 ml)" to 250.0
+    }
+
+    private val CANNED = setOf("en:sodas", "en:beers", "en:energy-drinks", "en:carbonated-drinks", "en:colas")
+
+    private val ML = Regex("""(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l|fl\.? ?oz)\b""")
+    private val UNIT_ML = mapOf("ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0, "fl oz" to 29.5735, "floz" to 29.5735, "fl.oz" to 29.5735, "fl. oz" to 29.5735)
     /** Open Food Facts categories that are drinks. */
     private val DRINK_CATEGORIES = setOf(
         "en:beverages", "en:alcoholic-beverages", "en:beers", "en:wines", "en:sodas", "en:juices", "en:fruit-juices",
@@ -138,10 +177,7 @@ object OpenFoodFacts {
      * The same product is often listed many times ("Coca Cola" ×7). Keep one row per name, brand and
      * calories (to 5 kcal per 100), the first one, which the service ranked highest.
      */
-    internal fun dedupe(items: List<FoodItem>): List<FoodItem> =
-        items.distinctBy { Triple(norm(it.name).replace(" ", ""), norm(it.brand).replace(" ", ""), (it.kcal100 / 5f).roundToInt()) }
-
-    private fun Double.orZero() = if (isNaN()) 0f else toFloat()
+    internal fun dedupe(items: List<FoodItem>): List<FoodItem> = NutritionCheck.dedupe(items)
 
     class HttpException(val code: Int) : IOException("HTTP $code")
 

@@ -272,7 +272,7 @@ fun AddFoodScreen(
                     online = it
                     onlineState = if (it.isEmpty()) "none" else null
                 },
-                onFailure = { onlineState = "Couldn't reach Open Food Facts. Check your connection." },
+                onFailure = { onlineState = "Couldn't reach the online food lists. Check your connection." },
             )
         }
     }
@@ -529,8 +529,12 @@ fun AddFoodScreen(
                 // Online search and its results go above the list on this phone: below a long list the
                 // first test run never saw the link (step 16), and results there landed out of sight.
                 if (online.isNotEmpty()) {
-                    item { Eyebrow("Packaged foods · Open Food Facts", Modifier.padding(top = 8.dp)) }
-                    items(online, key = { "o" + it.key }) { FoodRow(it, "o" + it.key, { pickedFrom = "o" + it.key; picked = it }, null, ::quickAdd) }
+                    item { Eyebrow("Packaged foods · Open Food Facts & USDA", Modifier.padding(top = 8.dp)) }
+                    // A regular and a zero cola can share a name and brand: calories keep row keys apart.
+                    items(online, key = { "o" + it.key + "|" + it.kcal100 }) {
+                        val k = "o" + it.key + "|" + it.kcal100
+                        FoodRow(it, k, { pickedFrom = k; picked = it }, null, ::quickAdd)
+                    }
                 }
                 item {
                     when (val st = onlineState) {
@@ -790,9 +794,16 @@ internal fun AmountSheet(
                     style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp),
                 )
             }
+            if (food.quality == com.mrboora.plate.data.NutritionCheck.REJECTED || food.quality in 0..49) {
+                Text(
+                    "Check the label: this listing's calories don't match its protein, carbs and fat, so one of them was probably typed in wrong.",
+                    style = MaterialTheme.typography.bodySmall, color = c.carbs, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            MicroLine(chosen, gg)
             if (food.unknown.isNotEmpty()) {
                 Text(
-                    "– = not published by the restaurant; counted as 0 in your totals.",
+                    "– = not published${if (food.source == FoodItem.Source.ONLINE) "" else " by the restaurant"}; counted as 0 in your totals.",
                     style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -800,6 +811,22 @@ internal fun AmountSheet(
             Button({ g?.let { onConfirm(chosen, it) } }, enabled = g != null, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Add") }
         }
     }
+}
+
+/** The vitamins and minerals this amount gives most of, as % of the daily value ("Vitamin C 35%"). */
+@Composable
+private fun MicroLine(food: FoodItem, grams: Float) {
+    if (food.micros.isEmpty()) return
+    val factor = if (food.perItem) grams else grams / 100f
+    val top = food.micros.mapNotNull { (k, v) ->
+        val m = com.mrboora.plate.data.Micro.byKey(k) ?: return@mapNotNull null
+        if (m.limit) null else m to (v * factor / m.dv * 100f)
+    }.filter { it.second >= 5f }.sortedByDescending { it.second }.take(4)
+    if (top.isEmpty()) return
+    Text(
+        top.joinToString(" · ") { (m, pct) -> "${m.label} ${pct.roundToInt()}%" } + " of daily value",
+        style = MaterialTheme.typography.bodySmall, color = Plate.colors.muted, modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 @Composable
