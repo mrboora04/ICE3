@@ -730,7 +730,11 @@ internal fun AmountSheet(
                 TextButton({ exact = true }, contentPadding = PaddingValues(0.dp)) { Text(if (Portions.isDrink(chosen)) "Exact ml" else "Exact grams") }
             } else {
             // Typed grams can go back to Size · How many.
-            if (exact && picks != null) TextButton({ exact = false }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back to sizes") }
+            // Snap to the size and count nearest the typed amount, so "3 large = 414 g" can't sit over 200 g.
+            if (exact && picks != null) TextButton({
+                Portions.nearest(picks, g ?: (picks[sizeIdx].each * count)).let { (i, n) -> pick(picks, i, n) }
+                exact = false
+            }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back to sizes") }
             OutlinedTextField(
                 value = text, onValueChange = { text = it },
                 label = { Text(if (food.perItem) "How many" else if (Portions.isDrink(food)) "Amount (ml)" else "Amount (g)") }, singleLine = true,
