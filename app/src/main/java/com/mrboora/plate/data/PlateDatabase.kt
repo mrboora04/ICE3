@@ -22,5 +22,12 @@ abstract class PlateDatabase : RoomDatabase() {
             instance ?: Room.databaseBuilder(context.applicationContext, PlateDatabase::class.java, "plate.db")
                 .build().also { instance = it }
         }
+
+        /**
+         * Tests only: Robolectric closes SQLite connections after each test, so the kept database
+         * would hand the next test a dead connection ("Illegal connection pointer").
+         */
+        @androidx.annotation.VisibleForTesting
+        fun resetForTests() = synchronized(this) { instance?.close(); instance = null }
     }
 }

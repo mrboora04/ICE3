@@ -25,6 +25,8 @@ import java.time.LocalDate
 /** The widgets show the same numbers as the app: water, kcal left, and the user's own buttons. */
 @RunWith(RobolectricTestRunner::class)
 class WidgetStateTest {
+    @org.junit.Before fun freshDatabase() = PlateDatabase.resetForTests()
+
     @Test
     fun widgetReadsTodaysNumbers() = runBlocking {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
