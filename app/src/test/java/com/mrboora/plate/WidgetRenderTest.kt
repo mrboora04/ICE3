@@ -116,6 +116,8 @@ class WidgetRenderTest {
         draw(TodayWidget(), 290, 300, "widget_today_min", false)
         draw(TodayWidget(), 340, 340, "widget_today_default", false, preview = "widget_today_preview")
         draw(TodayWidget(), 420, 400, "widget_today_max", false)
+        // Launchers can still give it more (4 × 5 on a Pixel 7): the content must spread over it.
+        draw(TodayWidget(), 380, 600, "widget_today_tall", false)
     }
     @Test fun todayDark() = draw(TodayWidget(), 340, 340, "widget_today_default_dark", true)
 }
