@@ -126,7 +126,7 @@ fun ProgressScreen(
     val byDay = remember(history) { history.associateBy { it.day } }
     val streak = remember(history) { History.streak(history) }
     val current = weights.lastOrNull()?.kg ?: profile.weightKg
-    val start = weights.firstOrNull()?.kg ?: profile.weightKg
+    val start = com.mrboora.plate.data.StartWeight.get(androidx.compose.ui.platform.LocalContext.current) ?: weights.firstOrNull()?.kg ?: profile.weightKg
     // Day cards whose selfie was tapped open. They blur again when Plate leaves the screen.
     val openSelfies = remember { androidx.compose.runtime.mutableStateListOf<Long>().apply { addAll(selfiesOpen) } }
     com.mrboora.plate.ui.components.SecureWhile(selfiesUnlocked && openSelfies.isNotEmpty())

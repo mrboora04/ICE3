@@ -256,7 +256,8 @@ private fun WaterCard(
                     Text(" / ${u.volume(goal).uppercase()}", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 2.dp))
                 }
             }
-            TextButton({ onWater(-minOf(last, ml)) }, enabled = ml > 0) { Text("−${u.volume(minOf(last, ml).coerceAtLeast(0))}") }
+            // Before any water it shows the glass it would take back (greyed out), not "−0 ml".
+            TextButton({ onWater(-minOf(last, ml)) }, enabled = ml > 0) { Text("−${u.volume((if (ml > 0) minOf(last, ml) else last).coerceAtLeast(0))}") }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
