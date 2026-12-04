@@ -982,7 +982,9 @@ internal fun RequestForm(
 @Composable
 internal fun PortionHelper(food: FoodItem, current: Float?, onPick: (Float) -> Unit) {
     val c = Plate.colors
-    val kitchen = remember(food) { Portions.kitchen(food) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // The person's own cups and bottles, set up once for water, are offered for every drink.
+    val kitchen = remember(food) { Portions.kitchen(food, com.mrboora.plate.data.WaterContainers.load(context)) }
     val hand = remember(food) { Portions.hand(food) }
     if (kitchen.isEmpty()) return
     val exact = kitchen.first().exact
@@ -1016,7 +1018,8 @@ internal fun PortionHelper(food: FoodItem, current: Float?, onPick: (Float) -> U
     }
     Text(
         if (Portions.isDrink(food)) Portions.gramsPerMl(food).let { d ->
-            if (d == 1f) "Drinks are measured in ml." else "Drinks are measured in ml. Calories use their weight: 250 ml = ${(250f * d).roundToInt()} g."
+            (if (d == 1f) "Drinks are measured in ml." else "Drinks are measured in ml. Calories use their weight: 250 ml = ${(250f * d).roundToInt()} g.") +
+                " \"My\" sizes are your cups and bottles from Water on Today. Not sure of a cup's size? Weigh it filled with water: 1 g is 1 ml."
         }
         else if (exact) "Grams use this food's own Health Canada measure. Cups are 250 ml."
         else "≈ uses a typical weight for this kind of food. Cups are 250 ml.",

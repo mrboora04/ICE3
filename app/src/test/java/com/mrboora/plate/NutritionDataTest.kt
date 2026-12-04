@@ -98,6 +98,24 @@ class NutritionDataTest {
         assertFalse(OpenFoodFacts.parse(hit("Sunflower oil", "X", 900.0, 0.0, 0.0, 100.0, qty = "1 l"))!!.drink)
     }
 
+    @Test fun drinksPourFromTheirPackAndYourOwnCups() {
+        val can = OpenFoodFacts.parse(
+            hit("Coca-Cola Classic", "Coca-Cola", 42.0, 0.0, 10.6, 0.0, "100ml", 250.0, "250 ml", "355 ml", listOf("en:beverages", "en:sodas")),
+        )!!
+        val mine = listOf(com.mrboora.plate.data.WaterContainers.Container("Mug", 340), com.mrboora.plate.data.WaterContainers.Container("Glass", 250))
+        val pours = Portions.kitchen(can, mine)
+        val names = pours.map { it.name to it.grams }
+        // The can itself, whole, ¾ and ½; then your mug and glass; then the usual sizes not already there.
+        assertEquals(listOf("1 can" to 355f, "¾ can" to 266f, "½ can" to 178f, "My mug" to 340f, "My glass" to 250f), names.take(5))
+        assertTrue(names.none { it.first == "1 glass" })
+        assertTrue(pours.all { it.unit == "ml" && it.exact })
+        // A drink with no pack still gets your cups.
+        val milk = FoodItem("Milk, 2%", kcal100 = 50f, protein100 = 3.4f, carbs100 = 4.9f, fat100 = 2f, drink = true)
+        assertEquals("My mug", Portions.kitchen(milk, mine).first().name)
+        // Foods are untouched.
+        assertEquals("1 tsp", Portions.kitchen(FoodItem("Rice", kcal100 = 130f, protein100 = 2.7f, carbs100 = 28f, fat100 = 0.3f), mine).first().name)
+    }
+
     @Test fun missingMacrosShowAsUnknownNotZero() {
         val item = OpenFoodFacts.parse(hit("Coca-Cola", "coca-cola", 42.0, null, 10.6, null))!!
         assertEquals("pf", item.unknown)
