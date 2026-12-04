@@ -19,6 +19,7 @@ import com.mrboora.plate.data.Targets
 import com.mrboora.plate.data.Water
 import com.mrboora.plate.data.WeightEntry
 import com.mrboora.plate.data.toItem
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -225,6 +226,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveProfile(profile: Profile, logWeight: Boolean) = viewModelScope.launch {
         dao.saveProfile(profile)
+        // Only the first time (setup), and only from a weight Plate didn't already have a start for.
+        if (logWeight && dao.weights().first().isEmpty()) com.mrboora.plate.data.StartWeight.setIfMissing(getApplication(), profile.weightKg)
         if (logWeight) dao.saveWeight(WeightEntry(today(), profile.weightKg))
     }
 
@@ -365,6 +368,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             com.mrboora.plate.data.Selfies.deleteAll(getApplication())
             com.mrboora.plate.data.Selfies.setLocked(getApplication(), false)
             com.mrboora.plate.data.Selfies.setReminder(getApplication(), false)
+            com.mrboora.plate.data.StartWeight.clear(getApplication())
         }
         refreshSelfies()
     }

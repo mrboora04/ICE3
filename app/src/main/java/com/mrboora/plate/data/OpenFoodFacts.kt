@@ -106,7 +106,7 @@ object OpenFoodFacts {
             if (num("fat_100g") == null) append('f')
         }
         val raw = FoodItem(
-            name = name,
+            name = cleanName(name, brand),
             brand = brand,
             kcal100 = kcal.toFloat(),
             protein100 = (num("proteins_100g") ?: 0.0).toFloat(),
@@ -171,6 +171,18 @@ object OpenFoodFacts {
         // The search service sometimes gives brand tags with a language prefix ("xx:coca-cola").
         val b = raw.replace(Regex("""^[a-z]{2}:"""), "").trim()
         return if (Regex("""^[a-z0-9]+(-[a-z0-9]+)*$""").matches(b)) b.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else b
+    }
+
+    /**
+     * Some names repeat themselves or the brand: "Coca-Cola Zero - Coca Cola - Coca Cola - Coca Cola".
+     * Keep each " - " part once, and drop parts that are only the brand (it shows on its own line).
+     */
+    internal fun cleanName(name: String, brand: String): String {
+        val key = { s: String -> norm(s).replace(" ", "") }
+        val seen = mutableSetOf<String>()
+        val parts = name.split(" - ").map { it.trim() }.filter { it.isNotEmpty() && seen.add(key(it)) }
+        val kept = parts.filterIndexed { i, p -> i == 0 || key(p) != key(brand) }
+        return kept.joinToString(" - ").ifBlank { name.trim() }
     }
 
     /**

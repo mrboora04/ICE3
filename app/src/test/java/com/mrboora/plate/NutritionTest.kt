@@ -666,6 +666,10 @@ class NutritionTest {
             FoodItem("Coca Cola", "Coca-Cola", 0.3f, 0f, 0f, 0f),
         )
         assertEquals(2, com.mrboora.plate.data.OpenFoodFacts.dedupe(cokes).size)
+        // A name that repeats itself and the brand shows each part once (rerun of step 16).
+        assertEquals("Coca-Cola Zero", com.mrboora.plate.data.OpenFoodFacts.cleanName("Coca-Cola Zero - Coca Cola - Coca Cola - Coca Cola", "Coca Cola"))
+        assertEquals("Coca Cola", com.mrboora.plate.data.OpenFoodFacts.cleanName("Coca Cola", "Coca Cola"))
+        assertEquals("Chips - Sea salt", com.mrboora.plate.data.OpenFoodFacts.cleanName("Chips - Sea salt", "Lay's"))
         assertNull(com.mrboora.plate.data.OpenFoodFacts.parse(org.json.JSONObject("""{"product_name":"Bad","nutriments":{"energy-kcal_100g":3040}}""")))
     }
 }
