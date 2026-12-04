@@ -526,10 +526,8 @@ fun AddFoodScreen(
                         }
                     }
                 }
-                if (local.isNotEmpty()) {
-                    item { Eyebrow("On this phone", Modifier.padding(top = 8.dp)) }
-                    items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
-                }
+                // Online search and its results go above the list on this phone: below a long list the
+                // first test run never saw the link (step 16), and results there landed out of sight.
                 if (online.isNotEmpty()) {
                     item { Eyebrow("Packaged foods · Open Food Facts", Modifier.padding(top = 8.dp)) }
                     items(online, key = { "o" + it.key }) { FoodRow(it, "o" + it.key, { pickedFrom = "o" + it.key; picked = it }, null, ::quickAdd) }
@@ -541,6 +539,10 @@ fun AddFoodScreen(
                         "none" -> Text("No packaged products match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                         else -> Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
+                }
+                if (local.isNotEmpty()) {
+                    item { Eyebrow("On this phone", Modifier.padding(top = 8.dp)) }
+                    items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
                 }
                 item {
                     PlateCard(padding = 14.dp) {

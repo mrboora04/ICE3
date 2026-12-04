@@ -9,6 +9,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlin.math.roundToInt
 
 /** Food search using the open Open Food Facts database (data under the ODbL). */
 object OpenFoodFacts {
@@ -23,7 +24,7 @@ object OpenFoodFacts {
     suspend fun search(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
         val raw = searchRaw(q)
-        relevant(raw, query)
+        dedupe(relevant(raw, query))
     }
 
     private val STOP = setOf("the", "and", "with", "of", "from", "at", "in", "a", "an")
@@ -127,8 +128,18 @@ object OpenFoodFacts {
     )
 
     /** Some entries give a tag instead of a name ("yard-house"): show it as "Yard House". */
-    internal fun brandName(b: String): String =
-        if (Regex("""^[a-z0-9]+(-[a-z0-9]+)+$""").matches(b)) b.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else b
+    internal fun brandName(raw: String): String {
+        // The search service sometimes gives brand tags with a language prefix ("xx:coca-cola").
+        val b = raw.replace(Regex("""^[a-z]{2}:"""), "").trim()
+        return if (Regex("""^[a-z0-9]+(-[a-z0-9]+)*$""").matches(b)) b.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else b
+    }
+
+    /**
+     * The same product is often listed many times ("Coca Cola" ×7). Keep one row per name, brand and
+     * calories (to 5 kcal per 100), the first one, which the service ranked highest.
+     */
+    internal fun dedupe(items: List<FoodItem>): List<FoodItem> =
+        items.distinctBy { Triple(norm(it.name).replace(" ", ""), norm(it.brand).replace(" ", ""), (it.kcal100 / 5f).roundToInt()) }
 
     private fun Double.orZero() = if (isNaN()) 0f else toFloat()
 
