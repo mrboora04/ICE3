@@ -229,9 +229,10 @@ fun AddFoodScreen(
 
     LaunchedEffect(shelf, chain) {
         val s = shelf?.let(Shelves::byTitle)
+        val ch = chain
         shelfItems = when {
             s == null -> emptyList()
-            s.restaurants && chain != null -> restaurantMenu(chain!!)
+            s.restaurants && ch != null -> restaurantMenu(ch)
             s.restaurants -> { chains = restaurantChains(); emptyList() }
             else -> shelfFoods(s.cnfGroups)
         }
@@ -276,11 +277,7 @@ fun AddFoodScreen(
         }
     }
 
-    val title = when {
-        chain != null -> chain!!
-        shelf != null -> shelf!!
-        else -> "Add food"
-    }
+    val title = chain ?: shelf ?: "Add food"
     val filter = query.trim().lowercase()
     fun matches(f: FoodItem) = filter.isEmpty() || filter.split(' ').all { "${f.brand} ${f.name}".lowercase().contains(it) }
 
@@ -375,8 +372,11 @@ fun AddFoodScreen(
                     }
                 }
             }
-            if (browsing) {
-                val s = Shelves.byTitle(shelf!!)
+            // Read the shelf once: a Back press can clear it while this list is still on screen
+            // (during the exit animation), so `browsing` alone can be stale here.
+            val openShelf = shelf
+            if (openShelf != null) {
+                val s = Shelves.byTitle(openShelf)
                 if (s?.restaurants == true && chain == null) {
                     item {
                         Text(
