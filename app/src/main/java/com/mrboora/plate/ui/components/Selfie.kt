@@ -24,6 +24,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -142,16 +148,18 @@ class SelfieTakers(val takePhoto: () -> Unit)
 fun rememberSelfieTakers(onCaptured: () -> Unit, onNoCamera: () -> Unit): SelfieTakers {
     val context = LocalContext.current
     val camera = rememberLauncherForActivityResult(FrontCamera()) { ok -> if (ok) onCaptured() }
+    var tips by remember { mutableStateOf(false) }
+    fun open() {
+        try {
+            camera.launch(Selfies.captureUri(context))
+        } catch (e: ActivityNotFoundException) {
+            onNoCamera()
+        }
+    }
+    // Tips first (photos taken the same way line up best), until "Don't show again".
+    if (tips) SelfieTips(onDismiss = { tips = false }, onCamera = { tips = false; open() })
     return remember(camera) {
-        SelfieTakers(
-            takePhoto = {
-                try {
-                    camera.launch(Selfies.captureUri(context))
-                } catch (e: ActivityNotFoundException) {
-                    onNoCamera()
-                }
-            },
-        )
+        SelfieTakers(takePhoto = { if (Selfies.tipsHidden(context)) open() else tips = true })
     }
 }
 
@@ -290,9 +298,16 @@ fun SelfieCompare(days: List<Long>, version: Int, onDismiss: () -> Unit) {
     var before by remember { mutableStateOf(days.first()) }
     var after by remember { mutableStateOf(days.last()) }
     var split by remember { mutableFloatStateOf(0.5f) }
+    var fade by remember { mutableStateOf(false) }
+    var mix by remember { mutableFloatStateOf(0.5f) }
     var lineUp by remember { mutableStateOf(true) }
     var picked by remember { mutableStateOf(false) }
+    var tips by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // The user's own fine-tunes, by photo; [adjusting] is the one being changed in Adjust.
+    val tweaks = remember { androidx.compose.runtime.mutableStateMapOf<Long, SelfieAlign.Tweak>() }
+    fun tweakOf(d: Long) = tweaks.getOrPut(d) { Selfies.tweak(context, d) }
+    var adjusting by remember { mutableStateOf<SelfieAlign.Tweak?>(null) }
     // Where the eyes are in each photo (found once, in the background, newest first).
     val found = remember { androidx.compose.runtime.mutableStateMapOf<Long, Found>() }
     LaunchedEffect(days, version) {
@@ -310,62 +325,137 @@ fun SelfieCompare(days: List<Long>, version: Int, onDismiss: () -> Unit) {
     }
     fun kindOf(d: Long) = found[d]?.let { SelfieAlign.kind(it.eyes) }
     SecureWhile(true)
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog({ if (adjusting != null) adjusting = null else onDismiss() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // The dialog has its own window; keep it out of screenshots too.
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(dialogWindow) {
             dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             onDispose { }
         }
+        val afterPic = rememberSelfie(after, Selfies.MAX_SIDE, version)?.asImageBitmap()
+        val beforePic = rememberSelfie(before, Selfies.MAX_SIDE, version)?.asImageBitmap()
+        val bEyes = found[before]?.eyes
+        val aEyes = found[after]?.eyes
         Column(Modifier.fillMaxSize().background(c.ground).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
+            val editing = adjusting
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("BEFORE / AFTER", style = PosterType.title)
-                    val gap = (after - before).toInt()
-                    Text(
-                        if (gap == 0) "Same day" else "${kotlin.math.abs(gap)} day${if (kotlin.math.abs(gap) == 1) "" else "s"} apart · drag to compare",
-                        style = MaterialTheme.typography.bodySmall, color = c.muted,
-                    )
+                    if (editing != null) {
+                        Text("ADJUST ${shortDay(after).uppercase()}", style = PosterType.title)
+                        Text("${shortDay(before)} shows faintly on top. Move ${shortDay(after)} until they match.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    } else {
+                        Text("BEFORE / AFTER", style = PosterType.title)
+                        val gap = kotlin.math.abs((after - before).toInt())
+                        Text(if (gap == 0) "Same day" else "$gap day${if (gap == 1) "" else "s"} apart", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    }
                 }
-                IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Close") }
-            }
-            Spacer(Modifier.height(12.dp))
-            BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.track)
-                    .pointerInput(Unit) {
-                        detectTapGestures { split = (it.x / size.width).coerceIn(0f, 1f) }
-                    }
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, _ -> split = (change.position.x / size.width).coerceIn(0f, 1f) }
-                    }
-                    .semantics { contentDescription = "Before ${shortDay(before)} and after ${shortDay(after)}, drag sideways to compare" },
-            ) {
-                val afterPic = rememberSelfie(after, Selfies.MAX_SIDE, version)?.asImageBitmap()
-                val beforePic = rememberSelfie(before, Selfies.MAX_SIDE, version)?.asImageBitmap()
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val w = size.width; val h = size.height
-                    val bPlace = beforePic?.let { SelfieAlign.fill(it.width, it.height, w, h) }
-                    // The after photo moved and sized so its eyes sit on the before photo's eyes.
-                    val aPlace = afterPic?.let { a ->
-                        (if (lineUp && beforePic != null) SelfieAlign.match(
-                            found[before]?.eyes, beforePic.width, beforePic.height, found[after]?.eyes, a.width, a.height, w, h,
-                        ) else null) ?: SelfieAlign.fill(a.width, a.height, w, h)
-                    }
-                    if (afterPic != null && aPlace != null) photo(afterPic, aPlace)
-                    if (beforePic != null && bPlace != null) clipRect(right = w * split) { photo(beforePic, bPlace) }
-                }
-                val x = maxWidth * split
-                Box(Modifier.offset(x = x - 1.5.dp).width(3.dp).fillMaxHeight().background(c.card))
-                Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = x - 22.dp).size(44.dp).clip(CircleShape).background(c.card),
-                    contentAlignment = Alignment.Center,
-                ) { Text("‹ ›", style = PosterType.section.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = c.ink) }
-                Tag(shortDay(before), Modifier.align(Alignment.TopStart).padding(12.dp))
-                Tag(shortDay(after), Modifier.align(Alignment.TopEnd).padding(12.dp))
+                if (editing == null) IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Close") }
             }
             Spacer(Modifier.height(10.dp))
+            if (editing == null) {
+                // Slide: a line you drag across. Fade: one photo melts into the other.
+                androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("Slide", "Fade").forEachIndexed { i, label ->
+                        SegmentedButton(
+                            selected = fade == (i == 1), onClick = { fade = i == 1 },
+                            shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
+                        ) { Text(label) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            BoxWithConstraints(
+                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.track)
+                    .then(
+                        if (editing != null) Modifier.pointerInput(before, after) {
+                            // Pinch: size · drag: move · twist: tilt. All on the after photo.
+                            detectTransformGestures { _, pan, zoom, turn ->
+                                val t = adjusting ?: return@detectTransformGestures
+                                val f = frame(beforePic, afterPic, bEyes, aEyes, true, size.width.toFloat(), size.height.toFloat())
+                                adjusting = t.copy(
+                                    scale = (t.scale * zoom).coerceIn(0.3f, 3f), degrees = t.degrees + turn,
+                                    dx = t.dx + pan.x / f.unit, dy = t.dy + pan.y / f.unit,
+                                )
+                            }
+                        } else if (!fade) Modifier
+                            .pointerInput(Unit) { detectTapGestures { split = (it.x / size.width).coerceIn(0f, 1f) } }
+                            .pointerInput(Unit) { detectDragGestures { change, _ -> split = (change.position.x / size.width).coerceIn(0f, 1f) } }
+                        else Modifier,
+                    )
+                    .semantics {
+                        contentDescription = if (editing != null) "Adjust ${shortDay(after)}: pinch to resize, drag to move, twist to turn"
+                        else "Before ${shortDay(before)} and after ${shortDay(after)}" + if (fade) "" else ", drag sideways to compare"
+                    },
+            ) {
+                val lined = lineUp || editing != null
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val w = size.width; val h = size.height
+                    val f = frame(beforePic, afterPic, bEyes, aEyes, lined, w, h)
+                    val t = editing ?: if (lined) tweakOf(after) else SelfieAlign.Tweak()
+                    when {
+                        editing != null -> {
+                            if (afterPic != null && f.after != null) tweaked(afterPic, f.after, t, f)
+                            if (beforePic != null && f.before != null) photo(beforePic, f.before, 0.45f)
+                            // Guides through the before photo's eyes.
+                            val guide = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                            drawLine(Color.White, androidx.compose.ui.geometry.Offset(0f, f.pivot.y), androidx.compose.ui.geometry.Offset(w, f.pivot.y), 2.5f, pathEffect = guide)
+                            drawLine(Color.White, androidx.compose.ui.geometry.Offset(f.pivot.x, 0f), androidx.compose.ui.geometry.Offset(f.pivot.x, h), 2.5f, pathEffect = guide)
+                        }
+                        fade -> {
+                            if (afterPic != null && f.after != null) tweaked(afterPic, f.after, t, f)
+                            if (beforePic != null && f.before != null) photo(beforePic, f.before, 1f - mix)
+                        }
+                        else -> {
+                            if (afterPic != null && f.after != null) tweaked(afterPic, f.after, t, f)
+                            if (beforePic != null && f.before != null) clipRect(right = w * split) { photo(beforePic, f.before, 1f) }
+                        }
+                    }
+                }
+                if (editing != null) {
+                    Tag("Pinch · drag · twist", Modifier.align(Alignment.TopStart).padding(12.dp))
+                } else {
+                    if (!fade) {
+                        val x = maxWidth * split
+                        Box(Modifier.offset(x = x - 1.5.dp).width(3.dp).fillMaxHeight().background(c.card))
+                        Box(
+                            Modifier.align(Alignment.CenterStart).offset(x = x - 22.dp).size(44.dp).clip(CircleShape).background(c.card),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("‹ ›", style = PosterType.section.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = c.ink) }
+                    }
+                    Tag(shortDay(before), Modifier.align(Alignment.TopStart).padding(12.dp))
+                    Tag(shortDay(after), Modifier.align(Alignment.TopEnd).padding(12.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (editing != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Size ${(editing.scale * 100).roundToInt()}% · Turn ${"%+d".format(editing.degrees.roundToInt())}°",
+                        style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f),
+                    )
+                    TextButton({ adjusting = SelfieAlign.Tweak() }) { Text("Reset") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ adjusting = null }, Modifier.weight(1f)) { Text("Cancel") }
+                    Button({
+                        Selfies.setTweak(context, after, editing); tweaks[after] = editing; lineUp = true; adjusting = null
+                    }, Modifier.weight(1f)) { Text("Save") }
+                }
+                Text(
+                    "Saved with ${shortDay(after)}: used whenever it's lined up on another photo. The photo itself isn't changed.",
+                    style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp),
+                )
+                return@Column
+            }
+            if (fade) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(shortDay(before), style = MaterialTheme.typography.labelMedium)
+                    androidx.compose.material3.Slider(mix, { mix = it }, Modifier.weight(1f).padding(horizontal = 10.dp).semantics { contentDescription = "Fade between the photos" })
+                    Text(shortDay(after), style = MaterialTheme.typography.labelMedium)
+                }
+            }
             // Line up: on by default; off shows both photos just as they were taken.
-            val bothFaces = found[before]?.eyes != null && found[after]?.eyes != null
+            val bothFaces = bEyes != null && aEyes != null
             val sameKind = kindOf(before) == kindOf(after)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -373,20 +463,112 @@ fun SelfieCompare(days: List<Long>, version: Int, onDismiss: () -> Unit) {
                     Text(
                         when {
                             before !in found || after !in found -> "Finding faces…"
-                            !bothFaces -> "No face found in one photo, so it's shown as taken"
+                            !bothFaces -> "No face found in one photo. Use Adjust to line them up yourself"
                             !sameKind -> "A face photo and a body photo: pick two of the same kind"
+                            lineUp && !tweakOf(after).isNone -> "Lined up, with your adjustment. Photos aren't changed"
                             lineUp -> "Same spot, same size. Your photos aren't changed"
                             else -> "Shown as taken"
                         },
                         style = MaterialTheme.typography.bodySmall, color = c.muted,
                     )
                 }
-                Switch(lineUp, { lineUp = it }, enabled = bothFaces)
+                Switch(lineUp, { lineUp = it }, enabled = bothFaces || !tweakOf(after).isNone)
             }
-            Spacer(Modifier.height(8.dp))
+            // Lining up by the eyes makes both the same size, even if one was taken much closer.
+            if (lineUp && sameKind) SelfieAlign.distanceGap(bEyes, aEyes)?.let { pct ->
+                Text(
+                    "These were taken from different distances (one about $pct% closer). Sizes are matched by your eyes, so compare shape, not how big you look.",
+                    style = MaterialTheme.typography.bodySmall, color = c.ink,
+                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.card).padding(10.dp),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ tips = true }, contentPadding = PaddingValues(0.dp)) { Text("Photo tips") }
+                Spacer(Modifier.weight(1f))
+                Text("Not lined up right?", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                TextButton({ adjusting = tweakOf(after) }, enabled = beforePic != null && afterPic != null) { Text("Adjust") }
+            }
             DayStrip("Before", days, before, ::kindOf) { before = it; picked = true }
             Spacer(Modifier.height(6.dp))
             DayStrip("After", days, after, ::kindOf) { after = it; picked = true }
+        }
+        if (tips) SelfieTips(onDismiss = { tips = false }, onCamera = null)
+    }
+}
+
+/** Where both photos sit in the view, the point the after photo turns and grows around, and one eye distance in px. */
+private class Frame(val before: SelfieAlign.Place?, val after: SelfieAlign.Place?, val pivot: androidx.compose.ui.geometry.Offset, val unit: Float)
+
+private fun frame(
+    beforePic: androidx.compose.ui.graphics.ImageBitmap?, afterPic: androidx.compose.ui.graphics.ImageBitmap?,
+    bEyes: SelfieAlign.Eyes?, aEyes: SelfieAlign.Eyes?, lineUp: Boolean, w: Float, h: Float,
+): Frame {
+    val b = beforePic?.let { SelfieAlign.fill(it.width, it.height, w, h) }
+    val matched = if (lineUp && beforePic != null && afterPic != null)
+        SelfieAlign.match(bEyes, beforePic.width, beforePic.height, aEyes, afterPic.width, afterPic.height, w, h) else null
+    val a = matched ?: afterPic?.let { SelfieAlign.fill(it.width, it.height, w, h) }
+    return if (matched != null && b != null && bEyes != null && beforePic != null) Frame(
+        b, a, androidx.compose.ui.geometry.Offset(b.dx + bEyes.x * beforePic.width * b.scale, b.dy + bEyes.y * beforePic.height * b.scale),
+        (bEyes.apart * beforePic.width * b.scale).coerceAtLeast(1f),
+    ) else Frame(b, a, androidx.compose.ui.geometry.Offset(w / 2f, h / 2f), w)
+}
+
+/** The after photo in place, with the user's fine-tune: moved, turned and sized around the eyes. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.tweaked(
+    img: androidx.compose.ui.graphics.ImageBitmap, p: SelfieAlign.Place, t: SelfieAlign.Tweak, f: Frame,
+) {
+    if (t.isNone) { photo(img, p, 1f); return }
+    withTransform({
+        translate(t.dx * f.unit, t.dy * f.unit)
+        rotate(t.degrees, f.pivot)
+        scale(t.scale, t.scale, f.pivot)
+    }) { photo(img, p, 1f) }
+}
+
+/**
+ * How to take selfies that line up: shown once before the camera opens ([onCamera]), and any
+ * time from Compare's "Photo tips" (no camera button then).
+ */
+@Composable
+fun SelfieTips(onDismiss: () -> Unit, onCamera: (() -> Unit)?) {
+    val c = Plate.colors
+    val context = LocalContext.current
+    val last = remember { Selfies.days(context).lastOrNull() }
+    var hide by remember { mutableStateOf(false) }
+    Dialog(onDismiss) {
+        Column(Modifier.clip(RoundedCornerShape(28.dp)).background(c.card).padding(20.dp)) {
+            Text(if (onCamera != null) "TAKE A SELFIE" else "PHOTO TIPS", style = PosterType.title)
+            Text("Photos taken the same way line up best.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            if (last != null && !Selfies.locked(context)) {
+                val pic = rememberSelfie(last, 480, 0)?.asImageBitmap()
+                if (pic != null) Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(c.track)) {
+                    androidx.compose.foundation.Image(
+                        pic, null, Modifier.fillMaxSize().alpha(0.6f),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                    Tag("Your last one: ${shortDay(last)}", Modifier.align(Alignment.TopStart).padding(10.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            listOf(
+                "Same distance: arm straight, or the same spot at the mirror",
+                "Phone at eye level, not from below or above",
+                "Same light, about the same time of day",
+                "Look straight at the phone, head level, whole head in the frame",
+            ).forEach { line ->
+                Row(Modifier.padding(vertical = 3.dp)) {
+                    Text("•", color = c.accent, modifier = Modifier.width(16.dp))
+                    Text(line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (onCamera != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(hide, { hide = it })
+                    Text("Don't show again", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Button({ if (hide) Selfies.hideTips(context); onCamera() }) { Text("Open camera") }
+                }
+            } else Row { Spacer(Modifier.weight(1f)); TextButton(onDismiss) { Text("Got it") } }
         }
     }
 }
@@ -416,11 +598,11 @@ private fun DayStrip(label: String, days: List<Long>, selected: Long, kindOf: (L
 private class Found(val eyes: SelfieAlign.Eyes?)
 
 /** Draws a photo scaled and moved into place. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.photo(img: androidx.compose.ui.graphics.ImageBitmap, p: SelfieAlign.Place) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.photo(img: androidx.compose.ui.graphics.ImageBitmap, p: SelfieAlign.Place, alpha: Float) {
     drawImage(
         img, dstOffset = androidx.compose.ui.unit.IntOffset(p.dx.toInt(), p.dy.toInt()),
         dstSize = androidx.compose.ui.unit.IntSize((img.width * p.scale).toInt(), (img.height * p.scale).toInt()),
-        filterQuality = FilterQuality.Medium,
+        alpha = alpha, filterQuality = FilterQuality.Medium,
     )
 }
 

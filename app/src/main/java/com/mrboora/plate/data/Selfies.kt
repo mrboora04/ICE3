@@ -97,9 +97,13 @@ object Selfies {
         }.getOrDefault(false)
     }
 
-    fun delete(c: Context, day: Long) = file(c, day).delete()
+    fun delete(c: Context, day: Long): Boolean {
+        prefs(c).edit().remove("tweak_$day").apply()
+        return file(c, day).delete()
+    }
 
     fun deleteAll(c: Context) {
+        prefs(c).edit().apply { prefs(c).all.keys.filter { it.startsWith("tweak_") }.forEach(::remove) }.apply()
         dir(c).deleteRecursively()
         File(c.cacheDir, "capture").deleteRecursively()
     }
@@ -168,6 +172,18 @@ object Selfies {
     @Suppress("DEPRECATION")
     fun unlockIntent(c: Context): Intent? = c.getSystemService(KeyguardManager::class.java)
         ?.createConfirmDeviceCredentialIntent("Your selfies", "Unlock to see your selfies")
+
+    /** The user's own fine-tune for a photo when it's lined up on another (see [SelfieAlign.Tweak]). */
+    fun tweak(c: Context, day: Long): SelfieAlign.Tweak =
+        prefs(c).getString("tweak_$day", null)?.let(SelfieAlign.Tweak::parse) ?: SelfieAlign.Tweak()
+
+    fun setTweak(c: Context, day: Long, t: SelfieAlign.Tweak) {
+        prefs(c).edit().apply { if (t.isNone) remove("tweak_$day") else putString("tweak_$day", t.text()) }.apply()
+    }
+
+    /** Photo tips before the camera opens, until "Don't show again". */
+    fun tipsHidden(c: Context) = prefs(c).getBoolean("tips_hidden", false)
+    fun hideTips(c: Context) = prefs(c).edit().putBoolean("tips_hidden", true).apply()
 
     fun reminder(c: Context) = prefs(c).getBoolean("reminder", false)
     fun reminderHour(c: Context) = prefs(c).getInt("reminder_hour", 9)

@@ -1,11 +1,11 @@
 {
-  "versionCode": 67,
-  "versionName": "2.15.23",
+  "versionCode": 68,
+  "versionName": "2.15.24",
   "notes": [
-    "Foods show calories for the amount you'd really have (a tablespoon, one roti), and + adds exactly that",
-    "Drinks in ml; requests match only what you asked for; safer forecast from fully logged days",
-    "Plate asks before notifications, in its own words, only when they help"
+    "Search finds a food even with one extra word; drinks count their real weight (a cup of milk is 258 g)",
+    "Works on phones in any language and at the biggest text size",
+    "Selfie compare: Fade, Adjust by hand (saved with the photo), and tips before the camera"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "e919115860d347c12f8abd2adca4ca2366c32fe12375c76e0f3baf81d7865adb"
+  "sha256": "d59e214f7f158c5c175e17608011f5e3015b2f74f58afbaf5196a518d7b5e46b"
 }
