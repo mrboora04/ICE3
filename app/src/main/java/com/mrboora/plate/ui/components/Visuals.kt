@@ -169,6 +169,34 @@ fun WholeWordsText(
     }
 }
 
+/**
+ * One line of text that shrinks (down to 60%) rather than wrap, for short figures like "36 / 131 g"
+ * that read wrong when split. Past 60% it ends with an ellipsis.
+ */
+@Composable
+fun OneLineText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default,
+    color: Color = Color.Unspecified,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val max = constraints.maxWidth
+        val scale = remember(text, style, max) {
+            if (max == androidx.compose.ui.unit.Constraints.Infinity || text.isEmpty()) 1f
+            else generateSequence(1f) { it - 0.05f }.takeWhile { it >= 0.6f }.firstOrNull { s ->
+                measurer.measure(text, style.copy(fontSize = style.fontSize * s, letterSpacing = style.letterSpacing * s), softWrap = false).size.width <= max
+            } ?: 0.6f
+        }
+        Text(
+            text,
+            style = if (scale == 1f) style else style.copy(fontSize = style.fontSize * scale, letterSpacing = style.letterSpacing * scale),
+            color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Lets text inside grow with the phone's text size only up to [max] (for fixed-height bars). */
 @Composable
 fun CappedText(max: Float, content: @Composable () -> Unit) {

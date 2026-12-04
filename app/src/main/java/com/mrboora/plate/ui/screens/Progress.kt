@@ -1,5 +1,6 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.rounded.Visibility
 import com.mrboora.plate.ui.components.StatusColors
@@ -325,7 +326,8 @@ private fun WeightCard(
             )
         }
         Spacer(Modifier.height(10.dp))
-        WeightChart(weights, goal, Modifier.fillMaxWidth().height(if (open) 150.dp else 56.dp))
+        // Under two weights it's a sentence, not a chart: let it grow with the text size instead of clipping.
+        WeightChart(weights, goal, Modifier.fillMaxWidth().let { if (weights.size < 2) it.heightIn(min = 56.dp) else it.height(if (open) 150.dp else 56.dp) })
         Spacer(Modifier.height(10.dp))
         Button(onLog, Modifier.fillMaxWidth()) { Text("Log today’s weight") }
         if (open && weights.isNotEmpty()) {
