@@ -107,6 +107,15 @@ fun rememberSelfie(day: Long, maxPx: Int, version: Int): Bitmap? {
     }.value
 }
 
+/** Loads [day]'s frosted cover (see [Selfies.cover]) off the main thread. */
+@Composable
+fun rememberSelfieCover(day: Long, version: Int = 0): Bitmap? {
+    val context = LocalContext.current
+    return produceState<Bitmap?>(null, day, version) {
+        value = withContext(Dispatchers.IO) { Selfies.cover(context, day) }
+    }.value
+}
+
 /** Keeps the screen out of screenshots and the recent-apps preview while a selfie is showing. */
 @Composable
 fun SecureWhile(active: Boolean) {
@@ -176,10 +185,7 @@ private fun shortDay(day: Long): String {
 @Composable
 fun SelfiePicture(day: Long, version: Int, revealed: Boolean, locked: Boolean, onReveal: () -> Unit, modifier: Modifier = Modifier, badge: Boolean = true) {
     val c = Plate.colors
-    val context = LocalContext.current
-    val cover = produceState<Bitmap?>(null, day, version) {
-        value = withContext(Dispatchers.IO) { Selfies.cover(context, day) }
-    }.value
+    val cover = rememberSelfieCover(day, version)
     val full = if (revealed) rememberSelfie(day, Selfies.MAX_SIDE, version) else null
     Box(
         modifier.clip(RoundedCornerShape(if (badge) 22.dp else 12.dp)).background(c.track)
@@ -492,7 +498,7 @@ fun SelfieCompare(days: List<Long>, version: Int, onDismiss: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             DayStrip("After", days, after, ::kindOf) { after = it; picked = true }
         }
-        if (tips) SelfieTips(onDismiss = { tips = false }, onCamera = null)
+        if (tips) SelfieTips(onDismiss = { tips = false }, onCamera = null, revealed = true)
     }
 }
 
@@ -528,19 +534,29 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tweaked(
 /**
  * How to take selfies that line up: shown once before the camera opens ([onCamera]), and any
  * time from Compare's "Photo tips" (no camera button then).
+ *
+ * The last selfie is shown as a reference only when the photos are already [revealed] (Compare).
+ * Otherwise it gets the same frosted cover as the selfie card, so the tips never show a face
+ * the user has hidden. Either way the dialog's window is kept out of screenshots.
  */
 @Composable
-fun SelfieTips(onDismiss: () -> Unit, onCamera: (() -> Unit)?) {
+fun SelfieTips(onDismiss: () -> Unit, onCamera: (() -> Unit)?, revealed: Boolean = false) {
     val c = Plate.colors
     val context = LocalContext.current
     val last = remember { Selfies.days(context).lastOrNull() }
     var hide by remember { mutableStateOf(false) }
     Dialog(onDismiss) {
+        // The dialog has its own window; keep it out of screenshots and the recent-apps preview.
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow) {
+            dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose { }
+        }
         Column(Modifier.clip(RoundedCornerShape(28.dp)).background(c.card).padding(20.dp)) {
             Text(if (onCamera != null) "TAKE A SELFIE" else "PHOTO TIPS", style = PosterType.title)
             Text("Photos taken the same way line up best.", style = MaterialTheme.typography.bodySmall, color = c.muted)
             if (last != null && !Selfies.locked(context)) {
-                val pic = rememberSelfie(last, 480, 0)?.asImageBitmap()
+                val pic = (if (revealed) rememberSelfie(last, 480, 0) else rememberSelfieCover(last))?.asImageBitmap()
                 if (pic != null) Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(c.track)) {
                     androidx.compose.foundation.Image(
                         pic, null, Modifier.fillMaxSize().alpha(0.6f),
