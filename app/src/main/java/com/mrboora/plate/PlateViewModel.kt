@@ -358,7 +358,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         return dish.filter { keys.add(it.key) } + saved + chains.filter { keys.add(it.key) } + everyday + canada.filter { keys.add(it.key) }
     }
 
-    suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { OpenFoodFacts.search(query) }
+    suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query) }
 
     suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching { OpenFoodFacts.barcode(code) }
 

@@ -29,6 +29,8 @@ android {
         // Where the app looks for updates: main for releases; test builds pass
         // -Pplate.updateBranch=<test branch> so updates can be tried before a release.
         buildConfigField("String", "UPDATE_BRANCH", "\"${project.findProperty("plate.updateBranch") ?: "main"}\"")
+        // Free USDA FoodData Central key (api.data.gov) for online search; blank uses the shared DEMO_KEY.
+        buildConfigField("String", "FDC_API_KEY", "\"${project.findProperty("plate.fdcKey") ?: System.getenv("FDC_API_KEY") ?: ""}\"")
     }
 
     signingConfigs {

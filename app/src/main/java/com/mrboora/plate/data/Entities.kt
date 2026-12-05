@@ -144,6 +144,12 @@ data class FoodItem(
     val estimated: String = "",
     /** A drink (its source says so, e.g. "per 100 ml"): measured in ml, poured, never by the spoon or hand. */
     val drink: Boolean = false,
+    /** Vitamins, minerals, fibre, sugars, sodium per 100 g/ml (or per item), by [Micro.key]. Empty when the source gives none. */
+    val micros: Map<String, Float> = emptyMap(),
+    /** For online listings: how much the numbers can be trusted, 0–100 ([NutritionCheck]); -1 when not checked. */
+    val quality: Int = -1,
+    /** Where an online listing came from ("Open Food Facts", "USDA"). */
+    val origin: String = "",
 ) {
     /** True when the whole item is an estimate (calories included), not the restaurant's published numbers. */
     val isEstimate: Boolean get() = 'k' in estimated

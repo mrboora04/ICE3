@@ -115,21 +115,49 @@ object Portions {
         return if (g < 10f) (g * 10f).roundToInt() / 10f else g.roundToInt().toFloat()
     }
 
-    /** Spoons and cups, or glasses and cans for drinks. Empty for foods counted by the item. */
-    fun kitchen(food: FoodItem): List<Portion> {
+    /**
+     * The drink's own pack from its serving ("1 can (355 ml)" → can, 355), so it can be poured
+     * whole, ¾ or ½. Null when the serving isn't a single pack.
+     */
+    fun pack(food: FoodItem): Pair<String, Float>? {
+        val m = PACK.find(food.servingLabel.lowercase()) ?: return null
+        val ml = m.groupValues[2].toFloatOrNull()?.takeIf { it in 100f..2000f } ?: return null
+        return m.groupValues[1] to ml
+    }
+
+    private val PACK = Regex("""^1 (can|bottle|carton|box|pouch|cup)\b.*?\((\d+(?:\.\d+)?)\s*ml\)""")
+
+    /**
+     * Spoons and cups, or glasses and cans for drinks. Empty for foods counted by the item.
+     * For a drink, [mine] are the person's own cups and bottles (the ones set up for water),
+     * offered first after the drink's own pack, so a measured mug is one tap and exact.
+     */
+    fun kitchen(food: FoodItem, mine: List<WaterContainers.Container> = emptyList()): List<Portion> {
         if (food.perItem) return emptyList()
         val (d, exact) = density(food)
         val n = food.name.lowercase()
-        val list = if (isDrink(food)) buildList {
-            if (spirit(n)) add("1 shot" to 43f)
-            if (has(n, "wine")) add("1 wine glass" to 150f)
-            if (has(n, "beer", "cider")) add("1 bottle" to 341f)
-            add("1 glass" to 250f)
-            add("1 can" to 355f)
-            if (!spirit(n)) add("½ L bottle" to 500f)
-        } else listOf("1 tsp" to 5f, "1 tbsp" to 15f, "¼ cup" to 62.5f, "½ cup" to 125f, "1 cup" to 250f)
-        if (isDrink(food)) return list.map { (name, ml) -> Portion(name, "", ml, true, "ml") }
+        if (isDrink(food)) {
+            val out = ArrayList<Portion>()
+            pack(food)?.let { (what, ml) ->
+                out += Portion("1 $what", "", ml, true, "ml")
+                out += Portion("¾ $what", "", (ml * 0.75f).roundToInt().toFloat(), true, "ml")
+                out += Portion("½ $what", "", (ml * 0.5f).roundToInt().toFloat(), true, "ml")
+            }
+            mine.filter { it.ml > 0 }.forEach { cup -> out += Portion("My ${cup.name.lowercase()}", "", cup.ml.toFloat(), true, "ml") }
+            genericDrinks(n).forEach { (name, ml) -> if (out.none { it.grams == ml }) out += Portion(name, "", ml, true, "ml") }
+            return out.distinctBy { it.name to it.grams }
+        }
+        val list = listOf("1 tsp" to 5f, "1 tbsp" to 15f, "¼ cup" to 62.5f, "½ cup" to 125f, "1 cup" to 250f)
         return list.map { (name, ml) -> Portion(name, "", grams(ml, d), exact) }
+    }
+
+    private fun genericDrinks(n: String) = buildList {
+        if (spirit(n)) add("1 shot" to 43f)
+        if (has(n, "wine")) add("1 wine glass" to 150f)
+        if (has(n, "beer", "cider")) add("1 bottle" to 341f)
+        add("1 glass" to 250f)
+        add("1 can" to 355f)
+        if (!spirit(n)) add("½ L bottle" to 500f)
     }
 
     private val MEASURES = setOf(
