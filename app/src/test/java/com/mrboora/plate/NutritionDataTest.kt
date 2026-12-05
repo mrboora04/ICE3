@@ -1,0 +1,178 @@
+package com.mrboora.plate
+
+import com.mrboora.plate.data.FoodItem
+import com.mrboora.plate.data.Micro
+import com.mrboora.plate.data.NutritionCheck
+import com.mrboora.plate.data.OnlineFoods
+import com.mrboora.plate.data.OpenFoodFacts
+import com.mrboora.plate.data.Portions
+import com.mrboora.plate.data.UsdaFoods
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Online nutrition: the checks that keep typed-in-wrong listings out, servings, both sources, micronutrients. */
+class NutritionDataTest {
+
+    private fun hit(
+        name: String, brand: String, kcal: Double?, p: Double?, c: Double?, f: Double?,
+        per: String = "100g", srv: Double? = null, srvSize: String = "", qty: String = "", cats: List<String> = emptyList(),
+    ): JSONObject {
+        val n = JSONObject()
+        kcal?.let { n.put("energy-kcal_100g", it) }
+        p?.let { n.put("proteins_100g", it) }
+        c?.let { n.put("carbohydrates_100g", it) }
+        f?.let { n.put("fat_100g", it) }
+        val o = JSONObject().put("product_name", name).put("brands", JSONArray(listOfNotNull(brand.ifBlank { null })))
+            .put("nutriments", n).put("nutrition_data_per", per).put("serving_size", srvSize).put("quantity", qty)
+            .put("categories_tags", JSONArray(cats))
+        srv?.let { o.put("serving_quantity", it) }
+        return o
+    }
+
+    /** Real "coca cola" listings from Open Food Facts' search (4 Dec 2026), as the service returned them. */
+    private val cokeSearch = listOf(
+        hit("Coca-Cola Zero - Coca Cola - Coca Cola - Coca Cola", "", 0.4, null, null, null, srv = 500.0, srvSize = "500.0g"),
+        hit("Coca Cola", "xx:Coke Zero", 43.0, 0.0, 10.8, 20.0, srv = 250.0, srvSize = "1 portion (250 ml)", qty = "330ml"),
+        hit("Coca-Cola", "xx:The Coca-Cola Company", 44.0, 0.0, 10.9, 0.0, "100ml", 200.0, "200 ml", "250 ml"),
+        hit("Coca-Cola Original Taste", "xx:Coca-Cola", 42.0, 0.0, 10.6, 0.0, srv = 250.0, srvSize = "250 ml", qty = "1 L"),
+        hit("Cola - Coca-cola", "xx:granini", 43.0, 0.0, 10.0, 0.0, "100ml", 330.0, "330 ml"),
+        hit("Coca-Cola", "xx:coca-cola", 42.0, null, 10.6, null, srv = 250.0, srvSize = "250.0g"),
+        hit("Coca Cola", "xx:coca", 140.0, null, 3.0, null, srv = 1.0, srvSize = "1.0g"),
+        hit("Coca-Cola", "xx:Coca-Cola", 42.3, 0.0, 10.66, 0.0, "100ml", 591.0, "591 ml", "20 fl oz"),
+        hit("Coca Cola", "xx:coca-cola", 200.0, null, 53.0, null, srv = 500.0, srvSize = "500.0g"),
+        hit("Coca Cola", "xx:Coca-Cola", 38.9, 0.0, 10.83, 0.0, "100ml", 360.0, "12 fl oz (360 ml)", "2 liter"),
+        hit("COCA-COLA", "xx:Coca Cola", 3.0, 7.0, 23.0, 1.0, "100ml", 4.0, "4g", "1 l"),
+        hit("Coca-Cola", "xx:coca-cola-sans-sucres", 0.3, null, null, null, srv = 150.0, srvSize = "150.0g"),
+    )
+
+    @Test fun badColaListingsAreLeftOut() {
+        val parsed = cokeSearch.mapNotNull { OpenFoodFacts.parse(it) }
+        val shown = NutritionCheck.clean(parsed)
+        val kcal = shown.map { it.kcal100 }
+        // 43 kcal with 20 g fat, 3 kcal with 23 g carbs: calories and macros don't match.
+        assertTrue(shown.none { it.brand == "Coke Zero" })
+        assertTrue(3f !in kcal)
+        // 140 and 200 kcal: four times every other listing of the same cola.
+        assertTrue(kcal.none { it > 60f })
+        // Regular colas all within a normal range; zero colas kept as their own product.
+        assertTrue(shown.filterNot(NutritionCheck::isDiet).all { it.kcal100 in 35f..50f })
+        assertTrue(shown.any { NutritionCheck.isDiet(it) && it.kcal100 < 1f })
+        // One row per product: the four 42-ish "Coca-Cola / Coca-Cola" listings are one row.
+        assertEquals(1, shown.count { it.name == "Coca-Cola" && it.brand == "Coca-Cola" })
+        // Unique row keys (the list crashes on a repeat).
+        assertEquals(shown.size, shown.map { it.key + "|" + it.kcal100 }.toSet().size)
+    }
+
+    @Test fun caloriesAreCheckedAgainstMacros() {
+        assertEquals(NutritionCheck.Fit.OK, NutritionCheck.fit(42f, 0f, 10.6f, 0f))
+        assertEquals(NutritionCheck.Fit.OK, NutritionCheck.fit(228f, 11.6f, 18f, 12f)) // Big Mac
+        assertEquals(NutritionCheck.Fit.WRONG, NutritionCheck.fit(3f, 7f, 23f, 1f))
+        assertEquals(NutritionCheck.Fit.WRONG, NutritionCheck.fit(43f, 0f, 10.8f, 20f))
+        // Beer: the alcohol's 7 kcal per gram makes it add up.
+        assertEquals(NutritionCheck.Fit.OFF, NutritionCheck.fit(42f, 0.3f, 3.1f, 0f))
+        assertEquals(NutritionCheck.Fit.OK, NutritionCheck.fit(42f, 0.3f, 3.1f, 0f, alcohol = 3.9f))
+        // Impossible: more macros than weight.
+        assertTrue(NutritionCheck.impossible(FoodItem("X", kcal100 = 500f, protein100 = 60f, carbs100 = 60f, fat100 = 10f)))
+    }
+
+    @Test fun aCanIsOneCanNotA250mlGlass() {
+        // Test run: a 355 ml can whose label gives nutrition per 250 ml showed as "250 ml".
+        val can = OpenFoodFacts.parse(
+            hit("Coca-Cola Classic", "Coca-Cola", 42.0, 0.0, 10.6, 0.0, "100ml", 250.0, "250 ml", "355 ml", listOf("en:beverages", "en:sodas")),
+        )!!
+        assertEquals(355f, can.servingG, 0.01f)
+        assertEquals("1 can (355 ml)", can.servingLabel)
+        assertEquals("1 can (355 ml)" to 355f, Portions.usual(can))
+        // 20 fl oz bottle: a pack in fl oz is read too.
+        val bottle = OpenFoodFacts.parse(hit("Coca-Cola", "Coca-Cola", 42.3, 0.0, 10.66, 0.0, "100ml", null, "", "20 fl oz"))!!
+        assertEquals(591f, bottle.servingG, 1f)
+        // A big bottle keeps a glass.
+        val big = OpenFoodFacts.parse(hit("Coca-Cola", "Coca-Cola", 42.0, 0.0, 10.6, 0.0, "100ml", null, "", "1.5 L"))!!
+        assertEquals(250f, big.servingG, 0.01f)
+        // Oil in a 1 L bottle isn't a drink.
+        assertFalse(OpenFoodFacts.parse(hit("Sunflower oil", "X", 900.0, 0.0, 0.0, 100.0, qty = "1 l"))!!.drink)
+    }
+
+    @Test fun drinksPourFromTheirPackAndYourOwnCups() {
+        val can = OpenFoodFacts.parse(
+            hit("Coca-Cola Classic", "Coca-Cola", 42.0, 0.0, 10.6, 0.0, "100ml", 250.0, "250 ml", "355 ml", listOf("en:beverages", "en:sodas")),
+        )!!
+        val mine = listOf(com.mrboora.plate.data.WaterContainers.Container("Mug", 340), com.mrboora.plate.data.WaterContainers.Container("Glass", 250))
+        val pours = Portions.kitchen(can, mine)
+        val names = pours.map { it.name to it.grams }
+        // The can itself, whole, ¾ and ½; then your mug and glass; then the usual sizes not already there.
+        assertEquals(listOf("1 can" to 355f, "¾ can" to 266f, "½ can" to 178f, "My mug" to 340f, "My glass" to 250f), names.take(5))
+        assertTrue(names.none { it.first == "1 glass" })
+        assertTrue(pours.all { it.unit == "ml" && it.exact })
+        // A drink with no pack still gets your cups.
+        val milk = FoodItem("Milk, 2%", kcal100 = 50f, protein100 = 3.4f, carbs100 = 4.9f, fat100 = 2f, drink = true)
+        assertEquals("My mug", Portions.kitchen(milk, mine).first().name)
+        // Foods are untouched.
+        assertEquals("1 tsp", Portions.kitchen(FoodItem("Rice", kcal100 = 130f, protein100 = 2.7f, carbs100 = 28f, fat100 = 0.3f), mine).first().name)
+    }
+
+    @Test fun missingMacrosShowAsUnknownNotZero() {
+        val item = OpenFoodFacts.parse(hit("Coca-Cola", "coca-cola", 42.0, null, 10.6, null))!!
+        assertEquals("pf", item.unknown)
+    }
+
+    @Test fun usdaListingsParse() {
+        val coke = JSONObject(
+            """{"description":"COCA-COLA, COLA","dataType":"Branded","brandName":"COCA-COLA","brandOwner":"Coca-Cola USA Operations",
+            "servingSize":355,"servingSizeUnit":"MLT","householdServingFullText":"1 CAN","foodCategory":"Soda",
+            "foodNutrients":[{"nutrientNumber":"208","value":39,"unitName":"KCAL"},{"nutrientNumber":"205","value":10.6,"unitName":"G"},
+            {"nutrientNumber":"203","value":0,"unitName":"G"},{"nutrientNumber":"204","value":0,"unitName":"G"},
+            {"nutrientNumber":"307","value":13,"unitName":"MG"}]}""",
+        )
+        val item = UsdaFoods.parse(coke)!!
+        assertEquals("Coca-Cola, Cola", item.name)
+        assertEquals("Coca-Cola", item.brand)
+        assertTrue(item.drink)
+        assertEquals(355f, item.servingG, 0.01f)
+        assertEquals("1 can (355 ml)", item.servingLabel)
+        assertEquals(13f, item.micros.getValue(Micro.SODIUM.key), 0.01f)
+        assertEquals("USDA", item.origin)
+        // Whole food with lab-measured vitamins; energy given as Atwater (957) instead of 208.
+        val banana = JSONObject(
+            """{"description":"Bananas, ripe and slightly ripe, raw","dataType":"Foundation","foodCategory":"Fruits and Fruit Juices",
+            "foodNutrients":[{"nutrientNumber":"957","value":97,"unitName":"KCAL"},{"nutrientNumber":"205","value":23,"unitName":"G"},
+            {"nutrientNumber":"203","value":0.74,"unitName":"G"},{"nutrientNumber":"204","value":0.29,"unitName":"G"},
+            {"nutrientNumber":"306","value":326,"unitName":"MG"},{"nutrientNumber":"401","value":12.3,"unitName":"MG"},
+            {"nutrientNumber":"320","value":1,"unitName":"UG"}]}""",
+        )
+        val b = UsdaFoods.parse(banana)!!
+        assertEquals(97f, b.kcal100, 0.01f)
+        assertEquals(326f, b.micros.getValue(Micro.POTASSIUM.key), 0.01f)
+        assertEquals(12.3f, b.micros.getValue(Micro.VIT_C.key), 0.01f)
+        assertTrue(b.quality >= 80)
+    }
+
+    @Test fun micronutrientsFromOpenFoodFactsAndTotals() {
+        // Open Food Facts gives every nutrient in grams per 100 g; salt instead of sodium is common.
+        val n = JSONObject("""{"vitamin-c_100g":0.0532,"calcium_100g":0.12,"salt_100g":1.0,"vitamin-d_100g":0.000001}""")
+        val m = Micro.fromOpenFoodFacts(n)
+        assertEquals(53.2f, m.getValue("vitC"), 0.01f)
+        assertEquals(120f, m.getValue("calcium"), 0.01f)
+        assertEquals(400f, m.getValue("sodium"), 0.5f)
+        assertEquals(1f, m.getValue("vitD"), 0.001f)
+        val orange = FoodItem("Orange", kcal100 = 47f, protein100 = 0.9f, carbs100 = 12f, fat100 = 0.1f, micros = mapOf("vitC" to 53.2f))
+        val totals = Micro.total(listOf(orange to 150f))
+        assertEquals(79.8f, totals.getValue("vitC"), 0.01f)
+        assertEquals(89, Micro.percentDv("vitC", totals.getValue("vitC")))
+    }
+
+    @Test fun bothSourcesAlternate() {
+        assertEquals(listOf(1, 10, 2, 20, 3), OnlineFoods.interleave(listOf(1, 2, 3), listOf(10, 20)))
+    }
+
+    @Test fun scannedProductStillShowsWithAWarning() {
+        val wrong = OpenFoodFacts.parse(hit("COCA-COLA", "Coca Cola", 3.0, 7.0, 23.0, 1.0, "100ml"))
+        assertNotNull(wrong)
+        assertEquals(NutritionCheck.REJECTED, wrong!!.quality)
+    }
+}
