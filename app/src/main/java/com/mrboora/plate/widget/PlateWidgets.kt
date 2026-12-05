@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.Image
 import androidx.glance.ColorFilter
 import androidx.glance.ImageProvider
@@ -173,19 +175,25 @@ private fun WaterBlock(s: WidgetState, big: Boolean) {
  */
 @Composable
 private fun WaterButtons(s: WidgetState) {
+    // Each button gets half the width. When half is too narrow for "+ Bottle 500 ml" (a narrow
+    // widget, or the phone's biggest text), a whole container shows just its amount, "+ 500 ml",
+    // so the label is never cut off.
+    val half = LocalSize.current.width / 2
+    val fontScale = androidx.glance.LocalContext.current.resources.configuration.fontScale
+    val short = half < (150 * fontScale).dp
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
         s.buttons.forEachIndexed { i, b ->
             if (i > 0) Spacer(GlanceModifier.width(8.dp))
             val add = actionRunCallback<AddWaterAction>(actionParametersOf(MlKey to b.ml))
+            val label = if (b.whole && short) "+ ${s.units.volume(b.ml)}" else b.label
             if (b.whole) {
                 FilledButton(
-                    text = b.label, onClick = add, maxLines = 1,
+                    text = label, onClick = add, maxLines = 1,
                     colors = ButtonDefaults.buttonColors(backgroundColor = Track, contentColor = Ink),
                     modifier = GlanceModifier.defaultWeight(),
                 )
             } else {
-                // The half button only takes the room it needs, so "+ Bottle 500 ml" is never cut off.
-                OutlineButton(text = b.label, contentColor = Accent, onClick = add, maxLines = 1)
+                OutlineButton(text = label, contentColor = Accent, onClick = add, maxLines = 1, modifier = GlanceModifier.defaultWeight())
             }
         }
     }
@@ -193,6 +201,9 @@ private fun WaterButtons(s: WidgetState) {
 
 /** A · Plate · Water: the app's water card, same layout. */
 class WaterWidget : GlanceAppWidget() {
+    // Exact: the layout reads the real size (LocalSize), so the buttons can shorten their labels.
+    override val sizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val start = loadState(context)
         val live = stateFlow(context)
@@ -202,12 +213,14 @@ class WaterWidget : GlanceAppWidget() {
                 GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(Card).padding(16.dp),
                 verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
-                // Only the numbers open the app; the buttons add water.
+                // Only the numbers open the app; the buttons add water. The spacer takes any extra
+                // height, so a taller widget puts the buttons at the bottom instead of leaving a gap.
                 Column(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>())) {
                     Text("WATER", style = TextStyle(color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium))
                     WaterBlock(s, big = true)
                 }
                 Spacer(GlanceModifier.height(12.dp))
+                Spacer(GlanceModifier.defaultWeight())
                 WaterButtons(s)
             }
         }
@@ -235,6 +248,10 @@ private fun ring(progress: Float, over: Boolean): Bitmap {
 
 /** B · Plate · Today (2 × 2). */
 class TodayWidget : GlanceAppWidget() {
+    // Exact: the layout reads the real size (LocalSize) and fills it. With the old fixed layout a
+    // tall widget (4 × 5 on a Pixel 7) showed its content in the middle third only.
+    override val sizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val start = loadState(context)
         val live = stateFlow(context)
@@ -244,31 +261,39 @@ class TodayWidget : GlanceAppWidget() {
             val target = s.kcalTarget
             val progress = if (left != null && target != null && target > 0) (target - left).toFloat() / target else 0f
             val bmp = remember(progress, left) { ring(progress, (left ?: 0) < 0) }
+            // The ring grows with the widget: the room left after the water block and buttons
+            // (about 170 dp) and the padding, never wider than half the widget, 104 to 180 dp.
+            val size = LocalSize.current
+            val ringDp = minOf(size.height - 200.dp, size.width / 2).coerceIn(104.dp, 180.dp)
+            val big = ringDp >= 140.dp
             Column(
                 GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(Card).padding(16.dp),
                 horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
                 verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
-                // The ring and numbers open the app; the buttons add water.
-                Box(GlanceModifier.size(104.dp).clickable(actionStartActivity<MainActivity>()), contentAlignment = Alignment.Center) {
-                    Image(ImageProvider(bmp), contentDescription = null, modifier = GlanceModifier.size(104.dp))
+                // The ring and numbers open the app; the buttons add water. The two spacers share
+                // any extra height, so the content spreads over the whole widget.
+                Box(GlanceModifier.size(ringDp).clickable(actionStartActivity<MainActivity>()), contentAlignment = Alignment.Center) {
+                    Image(ImageProvider(bmp), contentDescription = null, modifier = GlanceModifier.size(ringDp))
                     Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                         Text(
                             if (left == null) "–" else n(kotlin.math.abs(left)),
-                            style = TextStyle(color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(color = Ink, fontSize = if (big) 30.sp else 22.sp, fontWeight = FontWeight.Bold),
                         )
                         Text(
                             if ((left ?: 0) < 0) "kcal over" else "kcal left",
-                            style = TextStyle(color = Muted, fontSize = 11.sp),
+                            style = TextStyle(color = Muted, fontSize = if (big) 13.sp else 11.sp),
                         )
                     }
                 }
                 Spacer(GlanceModifier.height(12.dp))
+                Spacer(GlanceModifier.defaultWeight())
                 Column(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>())) {
                     Text("WATER", style = TextStyle(color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium))
-                    WaterBlock(s, big = false)
+                    WaterBlock(s, big = big)
                 }
                 Spacer(GlanceModifier.height(10.dp))
+                Spacer(GlanceModifier.defaultWeight())
                 WaterButtons(s)
             }
         }
