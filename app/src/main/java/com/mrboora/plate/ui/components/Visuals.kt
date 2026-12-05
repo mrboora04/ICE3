@@ -1,5 +1,6 @@
 package com.mrboora.plate.ui.components
 
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -166,6 +167,41 @@ fun WholeWordsText(
             } ?: 0.6f
         }
         Text(text, style = if (scale == 1f) style else style.copy(fontSize = style.fontSize * scale, letterSpacing = style.letterSpacing * scale), color = color)
+    }
+}
+
+/**
+ * One line of text that shrinks (down to 60%) rather than wrap, for short figures like "36 / 131 g"
+ * that read wrong when split. Past 60% it ends with an ellipsis.
+ */
+@Composable
+fun OneLineText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default,
+    color: Color = Color.Unspecified,
+) {
+    // Like Text: fill in what the style leaves unset (font size, spacing) from the theme first, or
+    // scaling an Unspecified size throws.
+    val full = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val max = constraints.maxWidth
+        fun scaled(s: Float) = full.copy(
+            fontSize = if (full.fontSize.isSpecified) full.fontSize * s else full.fontSize,
+            letterSpacing = if (full.letterSpacing.isSpecified) full.letterSpacing * s else full.letterSpacing,
+        )
+        val scale = remember(text, full, max) {
+            if (max == androidx.compose.ui.unit.Constraints.Infinity || text.isEmpty()) 1f
+            else generateSequence(1f) { it - 0.05f }.takeWhile { it >= 0.6f }.firstOrNull { s ->
+                measurer.measure(text, scaled(s), softWrap = false).size.width <= max
+            } ?: 0.6f
+        }
+        Text(
+            text,
+            style = if (scale == 1f) full else scaled(scale),
+            color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
     }
 }
 

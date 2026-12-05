@@ -6,11 +6,16 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import com.mrboora.plate.data.FoodCatalog
 import com.mrboora.plate.data.FoodItem
 import com.mrboora.plate.data.Meal
+import com.mrboora.plate.data.Portions
 import com.mrboora.plate.ui.screens.AddFoodScreen
+import com.mrboora.plate.ui.screens.clean
 import com.mrboora.plate.ui.theme.PlateTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -95,5 +100,26 @@ class FoodPageTest {
         rule.waitForIdle()
         assertEquals(com.mrboora.plate.data.Portions.usual(pb).second, added!!.second, 0.01f)
         assertTrue(added!!.second < 30f)
+    }
+
+    /** Typed grams, then "Back to sizes": the size and count follow the grams, so the line adds up (test step 13). */
+    @Test fun backToSizesMatchesTheTypedGrams() {
+        open()
+        rule.onNodeWithText("Banana").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Exact grams").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("200")
+        rule.waitForIdle()
+        rule.onNodeWithText("‹ Back to sizes").performClick()
+        rule.waitForIdle()
+        val picks = Portions.picks(banana)!!
+        val (i, n) = Portions.nearest(picks, 200f)
+        val grams = (picks[i].each * n).clean()
+        assertTrue(
+            "the line should read $n × ${picks[i].label} = $grams g",
+            rule.onAllNodesWithText("= $grams g", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(rule.onAllNodesWithText("= 200 g", substring = true).fetchSemanticsNodes().isEmpty() || grams == "200")
     }
 }

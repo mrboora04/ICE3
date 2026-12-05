@@ -654,6 +654,22 @@ class NutritionTest {
         // Online data tidied: a tag becomes a name; impossible calories are dropped.
         assertEquals("Yard House", com.mrboora.plate.data.OpenFoodFacts.brandName("yard-house"))
         assertEquals("Tim Hortons", com.mrboora.plate.data.OpenFoodFacts.brandName("Tim Hortons"))
+        // Brand tags with a language prefix (test step 16: "xx:Coca-Cola").
+        assertEquals("Coca-Cola", com.mrboora.plate.data.OpenFoodFacts.brandName("xx:Coca-Cola"))
+        assertEquals("Granini", com.mrboora.plate.data.OpenFoodFacts.brandName("xx:granini"))
+        assertEquals("Coke Zero", com.mrboora.plate.data.OpenFoodFacts.brandName("xx:coke-zero"))
+        // The same product listed many times shows once; a different recipe (other calories) stays.
+        val cokes = listOf(
+            FoodItem("Coca Cola", "Coca-Cola", 42f, 0f, 10.6f, 0f),
+            FoodItem("Coca-Cola", "Coca Cola", 42.2f, 0f, 10.6f, 0f),
+            FoodItem("COCA COLA", "coca-cola", 41f, 0f, 10.6f, 0f),
+            FoodItem("Coca Cola", "Coca-Cola", 0.3f, 0f, 0f, 0f),
+        )
+        assertEquals(2, com.mrboora.plate.data.OpenFoodFacts.dedupe(cokes).size)
+        // A name that repeats itself and the brand shows each part once (rerun of step 16).
+        assertEquals("Coca-Cola Zero", com.mrboora.plate.data.OpenFoodFacts.cleanName("Coca-Cola Zero - Coca Cola - Coca Cola - Coca Cola", "Coca Cola"))
+        assertEquals("Coca Cola", com.mrboora.plate.data.OpenFoodFacts.cleanName("Coca Cola", "Coca Cola"))
+        assertEquals("Chips - Sea salt", com.mrboora.plate.data.OpenFoodFacts.cleanName("Chips - Sea salt", "Lay's"))
         assertNull(com.mrboora.plate.data.OpenFoodFacts.parse(org.json.JSONObject("""{"product_name":"Bad","nutriments":{"energy-kcal_100g":3040}}""")))
     }
 }

@@ -1,5 +1,6 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.rounded.Visibility
 import com.mrboora.plate.ui.components.StatusColors
@@ -125,7 +126,7 @@ fun ProgressScreen(
     val byDay = remember(history) { history.associateBy { it.day } }
     val streak = remember(history) { History.streak(history) }
     val current = weights.lastOrNull()?.kg ?: profile.weightKg
-    val start = weights.firstOrNull()?.kg ?: profile.weightKg
+    val start = com.mrboora.plate.data.StartWeight.get(androidx.compose.ui.platform.LocalContext.current) ?: weights.firstOrNull()?.kg ?: profile.weightKg
     // Day cards whose selfie was tapped open. They blur again when Plate leaves the screen.
     val openSelfies = remember { androidx.compose.runtime.mutableStateListOf<Long>().apply { addAll(selfiesOpen) } }
     com.mrboora.plate.ui.components.SecureWhile(selfiesUnlocked && openSelfies.isNotEmpty())
@@ -325,7 +326,8 @@ private fun WeightCard(
             )
         }
         Spacer(Modifier.height(10.dp))
-        WeightChart(weights, goal, Modifier.fillMaxWidth().height(if (open) 150.dp else 56.dp))
+        // Under two weights it's a sentence, not a chart: let it grow with the text size instead of clipping.
+        WeightChart(weights, goal, Modifier.fillMaxWidth().let { if (weights.size < 2) it.heightIn(min = 56.dp) else it.height(if (open) 150.dp else 56.dp) })
         Spacer(Modifier.height(10.dp))
         Button(onLog, Modifier.fillMaxWidth()) { Text("Log today’s weight") }
         if (open && weights.isNotEmpty()) {

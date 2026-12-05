@@ -7,6 +7,7 @@ import com.mrboora.plate.data.mlFrom
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import com.mrboora.plate.ui.components.PlateCard
 import com.mrboora.plate.ui.components.ProgressRing
 import com.mrboora.plate.ui.components.TABULAR
 import com.mrboora.plate.ui.components.IndexLabel
+import com.mrboora.plate.ui.components.OneLineText
 import com.mrboora.plate.ui.components.MenuLine
 import com.mrboora.plate.ui.theme.PosterType
 import com.mrboora.plate.ui.theme.Plate
@@ -220,7 +222,8 @@ private fun Macro(label: String, g: Float, goal: Int, color: Color, modifier: Mo
             )
         }
         Spacer(Modifier.height(6.dp))
-        Text("${g.roundToInt()} / $goal g", style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
+        // One line, shrunk to fit at the biggest text sizes: never "36 / 131" with the "g" below.
+        OneLineText("${g.roundToInt()} / $goal g", style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
     }
 }
 
@@ -253,7 +256,8 @@ private fun WaterCard(
                     Text(" / ${u.volume(goal).uppercase()}", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 2.dp))
                 }
             }
-            TextButton({ onWater(-minOf(last, ml)) }, enabled = ml > 0) { Text("−${u.volume(minOf(last, ml).coerceAtLeast(0))}") }
+            // Before any water it shows the glass it would take back (greyed out), not "−0 ml".
+            TextButton({ onWater(-minOf(last, ml)) }, enabled = ml > 0) { Text("−${u.volume((if (ml > 0) minOf(last, ml) else last).coerceAtLeast(0))}") }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -361,7 +365,7 @@ private fun MealsCard(
         items.forEachIndexed { i, e ->
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = c.line)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IndexLabel(i + 1, Modifier.padding(start = 4.dp, end = 10.dp).width(20.dp))
+                IndexLabel(i + 1, Modifier.padding(start = 4.dp, end = 10.dp).widthIn(min = 20.dp))
                 Column(Modifier.weight(1f).clickable { editing = e }) {
                     MenuLine(e.name, "${e.kcal.roundToInt()}", numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp))
                     val brand = if (e.brand.isNotBlank()) "${e.brand} · " else ""

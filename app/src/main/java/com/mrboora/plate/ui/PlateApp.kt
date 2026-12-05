@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -133,17 +134,24 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val selfiesShown by vm.selfiesUnlocked.collectAsStateWithLifecycle()
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    // What to do once the person has answered (allowed or not), for a switch that needs notifications.
+    var notifyThen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<((Boolean) -> Unit)?>(null) }
+    fun answered(granted: Boolean) { notifyThen?.invoke(granted); notifyThen = null }
     val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) { granted -> answered(granted) }
     // Earn the yes before asking: Plate's own reason first, Android's prompt only after "Yes".
     var notifyAsk by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null) }
-    fun askNotify(spot: String, reason: String) {
-        if (com.mrboora.plate.data.NotifyAsk.needed(context) && !com.mrboora.plate.data.NotifyAsk.declined(context, spot)) notifyAsk = spot to reason
+    /** [force]: the person just turned on something that needs notifications, so ask even if they said Not now here before. */
+    fun askNotify(spot: String, reason: String, force: Boolean = false, then: ((Boolean) -> Unit)? = null) {
+        if (com.mrboora.plate.data.NotifyAsk.needed(context) && (force || !com.mrboora.plate.data.NotifyAsk.declined(context, spot))) {
+            notifyThen = then
+            notifyAsk = spot to reason
+        }
     }
     notifyAsk?.let { (spot, reason) ->
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { notifyAsk = null },
+            onDismissRequest = { notifyAsk = null; answered(false) },
             title = { Text("Turn on notifications?") },
             text = { Text(reason) },
             confirmButton = {
@@ -153,7 +161,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                 }) { Text("Yes, tell me") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton({ notifyAsk = null; com.mrboora.plate.data.NotifyAsk.decline(context, spot) }) { Text("Not now") }
+                androidx.compose.material3.TextButton({ notifyAsk = null; com.mrboora.plate.data.NotifyAsk.decline(context, spot); answered(false) }) { Text("Not now") }
             },
         )
     }
@@ -258,11 +266,41 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
         }
     }
 
-    /** Saves the request (so we can notify when it's added) and opens a pre-filled email. */
-    fun sendRequest(restaurant: String, item: String, details: String) {
+    // ---- Food requests. Plate can't see whether the email was sent, so it asks when you come back,
+    // and only then saves the request (Profile's "Waiting") and offers a heads-up when it's in.
+    // Before (test 2.15.24), a discarded email still showed as Waiting, and the notification
+    // question popped up behind the email app.
+    var sentCheck by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
+    var awaitingEmail by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
+    fun requestLabel(restaurant: String, item: String, details: String) =
+        listOf(item, restaurant).filter { it.isNotBlank() }.joinToString(" from ").ifBlank { details.take(40) }
+    fun keepRequest(restaurant: String, item: String, details: String) {
         vm.saveRequest(restaurant, item, details)
-        val what = listOf(item, restaurant).filter { it.isNotBlank() }.joinToString(" from ").ifBlank { details.take(40) }
-        askNotify("requests", "Want a heads-up when “$what” is in Plate? You'll see it straight away and can add it in one tap.")
+        askNotify("requests", "Want a heads-up when “${requestLabel(restaurant, item, details)}” is in Plate? You'll see it straight away and can add it in one tap.")
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            // Back from the email app: ask whether it went.
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaitingEmail != null) { sentCheck = awaitingEmail; awaitingEmail = null }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    sentCheck?.let { (restaurant, item, details) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { sentCheck = null },
+            title = { Text("Did the request go?") },
+            text = { Text("Plate can't see your email app. If you sent it, Plate keeps “${requestLabel(restaurant, item, details)}” under Your requests on Profile and watches for it.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({ sentCheck = null; keepRequest(restaurant, item, details) }) { Text("Yes, I sent it") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ sentCheck = null }) { Text("No") } },
+        )
+    }
+
+    /** Opens a pre-filled email; the request is saved once you say it was sent. */
+    fun sendRequest(restaurant: String, item: String, details: String) {
+        val what = requestLabel(restaurant, item, details)
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
             .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.mrboora.plate.data.Requests.EMAIL))
@@ -273,8 +311,12 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     (if (details.isNotBlank()) "\nDetails: ${details.trim()}" else "") + "\n\nPlate $version",
             )
         try {
+            awaitingEmail = listOf(restaurant, item, details)
             context.startActivity(email)
         } catch (e: android.content.ActivityNotFoundException) {
+            // No email app: nothing was sent, but keep the request so the phone still watches for it.
+            awaitingEmail = null
+            keepRequest(restaurant, item, details)
             scope.launch { snackbar.showSnackbar("No email app found. Request saved; email ${com.mrboora.plate.data.Requests.EMAIL}.") }
         }
     }
@@ -305,8 +347,12 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
             }
         },
     ) { pad ->
-        val content = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 8.dp)
-        NavHost(nav, startDestination = Tab.TODAY.route) {
+        // The status bar stays clear: lists stop below it instead of scrolling under the clock, where
+        // a row can't be tapped (test 2.15.24: Profile's "Body weight kg / lb" under the status bar).
+        val content = PaddingValues(bottom = pad.calculateBottomPadding() + 8.dp)
+        NavHost(nav, startDestination = Tab.TODAY.route, modifier = Modifier.padding(top = pad.calculateTopPadding())
+            // Consumed, so screens with their own statusBarsPadding (Add food, builders) don't add it twice.
+            .consumeWindowInsets(PaddingValues(top = pad.calculateTopPadding()))) {
             composable(Tab.TODAY.route) {
                 TodayScreen(
                     profile, targets, day, entries, water, content,
@@ -315,7 +361,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onDelete = { e ->
                         vm.deleteEntry(e)
                         scope.launch {
-                            if (snackbar.showSnackbar("Removed ${e.name}", "Undo", withDismissAction = true) == SnackbarResult.ActionPerformed) {
+                            // Long, not the default for a snackbar with an action (until dismissed): it stayed for minutes in test 2.15.24.
+                            if (snackbar.showSnackbar("Removed ${e.name}", "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                                 vm.restoreEntry(e)
                             }
                         }
@@ -373,7 +420,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
             }
             composable(Tab.PROFILE.route) {
                 ProfileScreen(
-                    profile, targets, currentKg, weights.firstOrNull()?.kg ?: profile.weightKg, content,
+                    profile, targets, currentKg, com.mrboora.plate.data.StartWeight.get(context) ?: weights.firstOrNull()?.kg ?: profile.weightKg, content,
                     onEdit = { nav.navigate("edit") },
                     onReset = vm::resetAll,
                     onUnits = vm::setUnits,
@@ -399,8 +446,15 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                                 if (on) vm.lockSelfies()
                             },
                             onReminder = { on, h ->
-                                if (on) askNotify("selfie", "A nudge at ${if (h == 0) 12 else if (h > 12) h - 12 else h} ${if (h < 12) "AM" else "PM"} if you haven't taken today's selfie. It needs notifications on.")
-                                com.mrboora.plate.data.Selfies.setReminder(context, on, h); selfieReminder = on; selfieHour = h
+                                fun apply(v: Boolean) { com.mrboora.plate.data.Selfies.setReminder(context, v, h); selfieReminder = v; selfieHour = h }
+                                if (on && com.mrboora.plate.data.NotifyAsk.needed(context)) {
+                                    // The reminder switches on only once notifications are allowed: in test 2.15.24 it
+                                    // stayed on after "Don't allow", promising a nudge that could never show.
+                                    askNotify("selfie", "A nudge at ${if (h == 0) 12 else if (h > 12) h - 12 else h} ${if (h < 12) "AM" else "PM"} if you haven't taken today's selfie. It needs notifications on.", force = true) { granted ->
+                                        apply(granted)
+                                        if (!granted) scope.launch { snackbar.showSnackbar("The daily reminder needs notifications. You can allow them for Plate in your phone's Settings.") }
+                                    }
+                                } else apply(on)
                             },
                             onDeleteAll = {
                                 vm.lockSelfies()

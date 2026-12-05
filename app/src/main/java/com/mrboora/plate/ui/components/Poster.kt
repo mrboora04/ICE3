@@ -73,7 +73,8 @@ fun Ticker(
 /** "01", "02"… in the poster cut, for numbered lists. */
 @Composable
 fun IndexLabel(n: Int, modifier: Modifier = Modifier, color: Color = Plate.colors.accent) {
-    Text("%02d".format(n), style = PosterType.index, color = color, modifier = modifier)
+    // Never split "02" over two lines, whatever the text size.
+    Text("%02d".format(n), style = PosterType.index, color = color, modifier = modifier, softWrap = false, maxLines = 1)
 }
 
 /**

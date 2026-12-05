@@ -229,9 +229,10 @@ fun AddFoodScreen(
 
     LaunchedEffect(shelf, chain) {
         val s = shelf?.let(Shelves::byTitle)
+        val ch = chain
         shelfItems = when {
             s == null -> emptyList()
-            s.restaurants && chain != null -> restaurantMenu(chain!!)
+            s.restaurants && ch != null -> restaurantMenu(ch)
             s.restaurants -> { chains = restaurantChains(); emptyList() }
             else -> shelfFoods(s.cnfGroups)
         }
@@ -276,11 +277,7 @@ fun AddFoodScreen(
         }
     }
 
-    val title = when {
-        chain != null -> chain!!
-        shelf != null -> shelf!!
-        else -> "Add food"
-    }
+    val title = chain ?: shelf ?: "Add food"
     val filter = query.trim().lowercase()
     fun matches(f: FoodItem) = filter.isEmpty() || filter.split(' ').all { "${f.brand} ${f.name}".lowercase().contains(it) }
 
@@ -375,8 +372,11 @@ fun AddFoodScreen(
                     }
                 }
             }
-            if (browsing) {
-                val s = Shelves.byTitle(shelf!!)
+            // Read the shelf once: a Back press can clear it while this list is still on screen
+            // (during the exit animation), so `browsing` alone can be stale here.
+            val openShelf = shelf
+            if (openShelf != null) {
+                val s = Shelves.byTitle(openShelf)
                 if (s?.restaurants == true && chain == null) {
                     item {
                         Text(
@@ -526,10 +526,8 @@ fun AddFoodScreen(
                         }
                     }
                 }
-                if (local.isNotEmpty()) {
-                    item { Eyebrow("On this phone", Modifier.padding(top = 8.dp)) }
-                    items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
-                }
+                // Online search and its results go above the list on this phone: below a long list the
+                // first test run never saw the link (step 16), and results there landed out of sight.
                 if (online.isNotEmpty()) {
                     item { Eyebrow("Packaged foods · Open Food Facts", Modifier.padding(top = 8.dp)) }
                     items(online, key = { "o" + it.key }) { FoodRow(it, "o" + it.key, { pickedFrom = "o" + it.key; picked = it }, null, ::quickAdd) }
@@ -541,6 +539,10 @@ fun AddFoodScreen(
                         "none" -> Text("No packaged products match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                         else -> Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
+                }
+                if (local.isNotEmpty()) {
+                    item { Eyebrow("On this phone", Modifier.padding(top = 8.dp)) }
+                    items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
                 }
                 item {
                     PlateCard(padding = 14.dp) {
@@ -730,7 +732,11 @@ internal fun AmountSheet(
                 TextButton({ exact = true }, contentPadding = PaddingValues(0.dp)) { Text(if (Portions.isDrink(chosen)) "Exact ml" else "Exact grams") }
             } else {
             // Typed grams can go back to Size · How many.
-            if (exact && picks != null) TextButton({ exact = false }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back to sizes") }
+            // Snap to the size and count nearest the typed amount, so "3 large = 414 g" can't sit over 200 g.
+            if (exact && picks != null) TextButton({
+                Portions.nearest(picks, g ?: (picks[sizeIdx].each * count)).let { (i, n) -> pick(picks, i, n) }
+                exact = false
+            }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back to sizes") }
             OutlinedTextField(
                 value = text, onValueChange = { text = it },
                 label = { Text(if (food.perItem) "How many" else if (Portions.isDrink(food)) "Amount (ml)" else "Amount (g)") }, singleLine = true,

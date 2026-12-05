@@ -9,6 +9,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlin.math.roundToInt
 
 /** Food search using the open Open Food Facts database (data under the ODbL). */
 object OpenFoodFacts {
@@ -23,7 +24,7 @@ object OpenFoodFacts {
     suspend fun search(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
         val raw = searchRaw(q)
-        relevant(raw, query)
+        dedupe(relevant(raw, query))
     }
 
     private val STOP = setOf("the", "and", "with", "of", "from", "at", "in", "a", "an")
@@ -100,7 +101,7 @@ object OpenFoodFacts {
         val servingLabel = p.optString("serving_size").ifBlank { if (drink && packMl != null) "1 (${packMl.toInt()} ml)" else "" }
         val servingAmount = if (drink && !p.has("serving_quantity") && packMl != null) packMl else serving
         val item = FoodItem(
-            name = name,
+            name = cleanName(name, brand),
             brand = brand,
             kcal100 = kcal.toFloat(),
             protein100 = n.optDouble("proteins_100g", 0.0).orZero(),
@@ -127,8 +128,30 @@ object OpenFoodFacts {
     )
 
     /** Some entries give a tag instead of a name ("yard-house"): show it as "Yard House". */
-    internal fun brandName(b: String): String =
-        if (Regex("""^[a-z0-9]+(-[a-z0-9]+)+$""").matches(b)) b.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else b
+    internal fun brandName(raw: String): String {
+        // The search service sometimes gives brand tags with a language prefix ("xx:coca-cola").
+        val b = raw.replace(Regex("""^[a-z]{2}:"""), "").trim()
+        return if (Regex("""^[a-z0-9]+(-[a-z0-9]+)*$""").matches(b)) b.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } else b
+    }
+
+    /**
+     * Some names repeat themselves or the brand: "Coca-Cola Zero - Coca Cola - Coca Cola - Coca Cola".
+     * Keep each " - " part once, and drop parts that are only the brand (it shows on its own line).
+     */
+    internal fun cleanName(name: String, brand: String): String {
+        val key = { s: String -> norm(s).replace(" ", "") }
+        val seen = mutableSetOf<String>()
+        val parts = name.split(" - ").map { it.trim() }.filter { it.isNotEmpty() && seen.add(key(it)) }
+        val kept = parts.filterIndexed { i, p -> i == 0 || key(p) != key(brand) }
+        return kept.joinToString(" - ").ifBlank { name.trim() }
+    }
+
+    /**
+     * The same product is often listed many times ("Coca Cola" ×7). Keep one row per name, brand and
+     * calories (to 5 kcal per 100), the first one, which the service ranked highest.
+     */
+    internal fun dedupe(items: List<FoodItem>): List<FoodItem> =
+        items.distinctBy { Triple(norm(it.name).replace(" ", ""), norm(it.brand).replace(" ", ""), (it.kcal100 / 5f).roundToInt()) }
 
     private fun Double.orZero() = if (isNaN()) 0f else toFloat()
 

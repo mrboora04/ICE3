@@ -43,6 +43,8 @@ import java.time.LocalDate
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class WidgetRenderTest {
+    @org.junit.Before fun freshDatabase() = PlateDatabase.resetForTests()
+
 
     private fun seed(ctx: Context) = runBlocking {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlateDatabase.get(ctx).clearAllTables() }
