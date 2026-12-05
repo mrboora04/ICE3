@@ -1,11 +1,11 @@
 {
-  "versionCode": 68,
-  "versionName": "2.15.24",
+  "versionCode": 69,
+  "versionName": "2.15.25",
   "notes": [
-    "Search finds a food even with one extra word; drinks count their real weight (a cup of milk is 258 g)",
-    "Works on phones in any language and at the biggest text size",
-    "Selfie compare: Fade, Adjust by hand (saved with the photo), and tips before the camera"
+    "Fixes from the 2.15.24 test: Back no longer crashes, Back returns to sizes, biggest text fits",
+    "Online nutrition leaves out bad listings and adds USDA foods, with first vitamins and minerals",
+    "Selfie tips blur your last photo and block screenshots; the Today widget fills its whole space"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "d59e214f7f158c5c175e17608011f5e3015b2f74f58afbaf5196a518d7b5e46b"
+  "sha256": "4ef2da3e5b7d6f02aa77dc2badff2e56f5880e4af5c4c00778198b2461b0ffb6"
 }
