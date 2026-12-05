@@ -52,6 +52,16 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           if [ "$code" -gt "$published" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Stage the new version in latest.json for the tests (rewritten at publish)
+        if: steps.v.outputs.build == 'true'
+        run: |
+          python3 - "${{ steps.v.outputs.code }}" "${{ steps.v.outputs.name }}" <<'PY'
+          import json, sys
+          data = json.load(open("release/latest.json", encoding="utf-8"))
+          data.update(versionCode=int(sys.argv[1]), versionName=sys.argv[2])
+          json.dump(data, open("release/latest.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+          PY
+
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
