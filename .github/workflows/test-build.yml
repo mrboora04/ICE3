@@ -100,10 +100,14 @@ jobs:
         run: |
           KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"; export KEY_PASSWORD
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          "$apksigner" sign \
-            --ks "$RUNNER_TEMP/plate.keystore" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
+          # Plate's key uses the store password for the key too, so no --key-pass.
+          if ! "$apksigner" sign \
+            --ks "$RUNNER_TEMP/plate.keystore" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
             --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
-            --out "$RUNNER_TEMP/signed.apk" app/build/outputs/apk/release/app-release.apk
+            --out "$RUNNER_TEMP/signed.apk" app/build/outputs/apk/release/app-release.apk; then
+            echo "::warning::apksigner could not re-sign; using the APK Gradle signed with Plate's key (checked next)."
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed.apk"
+          fi
           rm -f "$RUNNER_TEMP"/*.idsig
 
       - name: Check it's signed with Plate's key and nothing else
