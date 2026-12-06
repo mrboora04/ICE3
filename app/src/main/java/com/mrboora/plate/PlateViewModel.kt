@@ -109,6 +109,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
                 unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g", portion = grams,
                 kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
                 carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
+                micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
             )
         )
         rememberFood(food)
@@ -242,6 +243,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
                 portion = grams,
                 kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
                 carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
+                micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
             )
         )
         rememberFood(food)
@@ -423,6 +425,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     private fun FoodItem.toSaved(custom: Boolean) = SavedFood(
         key, name.trim(), brand.trim(), kcal100, protein100, carbs100, fat100, servingG, custom,
         System.currentTimeMillis(), perItem, estimated, servingLabel, drink,
+        com.mrboora.plate.data.Micro.encode(micros),
     )
 
     companion object {

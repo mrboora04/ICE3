@@ -88,6 +88,31 @@ enum class Micro(
             return sum
         }
 
+        /** What [amount] (grams/ml, or items) of [food] gives, by nutrient key. */
+        fun forAmount(food: FoodItem, amount: Float): Map<String, Float> {
+            if (food.micros.isEmpty()) return emptyMap()
+            val factor = if (food.perItem) amount else Portions.weight(food, amount) / 100f
+            return food.micros.mapValues { it.value * factor }
+        }
+
+        /** Saved as "fibre=2.5;vitC=12.3" in the database and the food list file. Unknown keys are dropped. */
+        fun encode(m: Map<String, Float>): String =
+            m.filterKeys { byKey(it) != null }.filterValues { it.isFinite() && it >= 0f }.entries
+                .sortedBy { it.key }.joinToString(";") { (k, v) -> "$k=${java.math.BigDecimal(v.toDouble()).round(java.math.MathContext(4)).stripTrailingZeros().toPlainString()}" }
+
+        fun decode(s: String): Map<String, Float> = if (s.isBlank()) emptyMap() else s.split(';').mapNotNull { part ->
+            val k = part.substringBefore('=').trim()
+            val v = part.substringAfter('=', "").trim().toFloatOrNull()
+            if (byKey(k) == null || v == null || !v.isFinite() || v < 0f) null else k to v
+        }.toMap()
+
+        /** A day's (or any list's) totals from logged entries. */
+        fun sum(maps: List<Map<String, Float>>): Map<String, Float> {
+            val out = HashMap<String, Float>()
+            maps.forEach { m -> m.forEach { (k, v) -> out[k] = (out[k] ?: 0f) + v } }
+            return out
+        }
+
         /** Percent of the daily value, for a label like "Vitamin C 35%". */
         fun percentDv(key: String, amount: Float): Int? = byKey(key)?.let { Math.round(amount / it.dv * 100f) }
     }

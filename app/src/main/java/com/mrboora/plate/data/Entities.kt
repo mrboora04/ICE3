@@ -62,7 +62,15 @@ data class FoodEntry(
     @ColumnInfo(defaultValue = "g") val unit: String = "g",
     /** The amount first logged: one tap on + adds this much again. 0 for entries made before 2.0.2. */
     @ColumnInfo(defaultValue = "0") val portion: Float = 0f,
+    /**
+     * Vitamins, minerals, fibre, sugars and sodium in this entry (not per 100), as
+     * [Micro.encode] writes them. Blank when the food had none, so totals can say how much of a
+     * day had data rather than count missing values as zero.
+     */
+    @ColumnInfo(defaultValue = "") val micros: String = "",
 ) {
+    val microsMap: Map<String, Float> get() = Micro.decode(micros)
+
     /** How much one tap on + adds. */
     val step: Float get() = if (portion > 0f) portion else if (unit == "item") 1f else grams
 
@@ -77,7 +85,10 @@ data class FoodEntry(
     /** The same food at another amount, with calories and macros scaled to match. */
     fun withAmount(amount: Float): FoodEntry {
         val f = if (grams > 0f) amount / grams else 1f
-        return copy(grams = amount, kcal = kcal * f, protein = protein * f, carbs = carbs * f, fat = fat * f)
+        return copy(
+            grams = amount, kcal = kcal * f, protein = protein * f, carbs = carbs * f, fat = fat * f,
+            micros = if (micros.isBlank()) "" else Micro.encode(microsMap.mapValues { it.value * f }),
+        )
     }
 }
 
@@ -103,6 +114,8 @@ data class SavedFood(
     @ColumnInfo(defaultValue = "") val servingLabel: String = "",
     /** Same as [FoodItem.drink]. */
     @ColumnInfo(defaultValue = "0") val drink: Boolean = false,
+    /** Same as [FoodItem.micros] (per 100 g/ml or per item), as [Micro.encode] writes them. */
+    @ColumnInfo(defaultValue = "") val micros: String = "",
 )
 
 @Entity(tableName = "weight")
@@ -172,6 +185,7 @@ fun SavedFood.toItem() = FoodItem(
     perItem = perItem,
     estimated = estimated,
     drink = drink,
+    micros = Micro.decode(micros),
     // Older saved foods have no serving name: borrow it from Plate's list when the name matches.
     servingLabel = servingLabel.ifBlank { FoodCatalog.foods.firstOrNull { it.name == name }?.servingLabel.orEmpty() },
 )
