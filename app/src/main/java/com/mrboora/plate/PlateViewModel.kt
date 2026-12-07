@@ -117,9 +117,17 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "Check now" from a waiting request's pop-up. */
-    fun checkRequestsNow() = viewModelScope.launch {
+    /** Checks now and waits for the answer, so the request pop-up can say "Checked, still waiting". */
+    suspend fun checkRequests() {
         val app = getApplication<Application>()
-        com.mrboora.plate.data.MenuUpdates.notify(app, com.mrboora.plate.data.MenuUpdates.refresh(app))
+        runCatching { com.mrboora.plate.data.MenuUpdates.notify(app, com.mrboora.plate.data.MenuUpdates.refresh(app)) }
+        reloadRequests()
+    }
+
+    fun deleteRequest(id: Long) {
+        val app = getApplication<Application>()
+        com.mrboora.plate.data.Requests.delete(app, id)
+        if (com.mrboora.plate.data.Requests.pending(app).isEmpty()) com.mrboora.plate.data.MenuUpdates.stopWatching(app)
         reloadRequests()
     }
 

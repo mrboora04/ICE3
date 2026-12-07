@@ -424,7 +424,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onEdit = { nav.navigate("edit") },
                     onReset = vm::resetAll,
                     onUnits = vm::setUnits,
-                    requests = requests, requestFood = vm::requestFood, onLogRequest = { r, f -> vm.logRequest(r, f) }, onCheckRequests = { vm.checkRequestsNow() },
+                    requests = requests, requestFood = vm::requestFood, onLogRequest = { r, f -> vm.logRequest(r, f) }, onCheckRequests = { vm.checkRequests() }, onDeleteRequest = vm::deleteRequest,
                     onCleanInstallers = {
                         runCatching { pickInstallers.launch(arrayOf("application/vnd.android.package-archive")) }
                             .onFailure { scope.launch { snackbar.showSnackbar("No file manager found to pick the files.") } }

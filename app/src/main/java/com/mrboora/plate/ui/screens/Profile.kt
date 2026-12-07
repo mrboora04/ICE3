@@ -106,7 +106,8 @@ fun ProfileScreen(
     requests: List<com.mrboora.plate.data.FoodRequest> = emptyList(),
     requestFood: suspend (com.mrboora.plate.data.FoodRequest) -> com.mrboora.plate.data.FoodItem? = { null },
     onLogRequest: (com.mrboora.plate.data.FoodRequest, com.mrboora.plate.data.FoodItem) -> Unit = { _, _ -> },
-    onCheckRequests: () -> Unit = {},
+    onCheckRequests: suspend () -> Unit = {},
+    onDeleteRequest: (Long) -> Unit = {},
 ) {
     val c = Plate.colors
     val u = LocalUnits.current
@@ -207,7 +208,7 @@ fun ProfileScreen(
         }
 
         if (requests.isNotEmpty()) item {
-            RequestsCard(requests, requestFood, onLogRequest, onCheckRequests, Modifier.padding(horizontal = 16.dp))
+            RequestsCard(requests, requestFood, onLogRequest, onCheckRequests, onDeleteRequest, Modifier.padding(horizontal = 16.dp))
         }
 
         item { UnitsCard(u, onUnits, Modifier.padding(horizontal = 16.dp)) }
@@ -400,9 +401,14 @@ private fun RequestsCard(
     requests: List<com.mrboora.plate.data.FoodRequest>,
     requestFood: suspend (com.mrboora.plate.data.FoodRequest) -> com.mrboora.plate.data.FoodItem?,
     onLog: (com.mrboora.plate.data.FoodRequest, com.mrboora.plate.data.FoodItem) -> Unit,
-    onCheck: () -> Unit,
+    onCheck: suspend () -> Unit,
+    onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Check now keeps the pop-up open and says what it found (Tester, Dec 6: it closed without a word).
+    var checking by remember { mutableStateOf(false) }
+    var checkedNow by remember { mutableStateOf(false) }
     val c = Plate.colors
     val context = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf<com.mrboora.plate.data.FoodRequest?>(null) }
@@ -434,12 +440,15 @@ private fun RequestsCard(
         }
         if (sorted.size > 5) TextButton({ all = !all }, contentPadding = PaddingValues(0.dp)) { Text(if (all) "Show fewer" else "Show all ${sorted.size}") }
     }
-    open?.let { r ->
+    open?.let { opened ->
+        // The latest copy, so a Check now that finds it shows it as added straight away.
+        val r = requests.firstOrNull { it.id == opened.id } ?: opened
+        val close = { open = null; checkedNow = false; checking = false }
         // The one surface that opens: the food's numbers and its single action.
         val food = androidx.compose.runtime.produceState<com.mrboora.plate.data.FoodItem?>(null, r) { value = requestFood(r) }.value
         val checked = com.mrboora.plate.data.MenuUpdates.lastChecked(context)
         AlertDialog(
-            onDismissRequest = { open = null },
+            onDismissRequest = close,
             title = { Text(food?.name ?: r.label) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -460,6 +469,7 @@ private fun RequestsCard(
                             if (r.logged) Text("Logged. You can log it again any time.", style = MaterialTheme.typography.bodySmall, color = c.muted)
                         }
                         r.done -> Text("It's made in Plate's Homemade builder: in Add food, type “${r.label}”.", style = MaterialTheme.typography.bodyMedium)
+                        r.trackable && checkedNow -> Text("Checked just now, still waiting. Plate keeps checking every hour and tells you when it's in.", style = MaterialTheme.typography.bodyMedium)
                         r.trackable -> Text(
                             "Not in Plate yet. Plate checks every hour" +
                                 (if (checked > 0) ", last at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(checked)) else "") +
@@ -472,11 +482,19 @@ private fun RequestsCard(
             },
             confirmButton = {
                 when {
-                    food != null -> TextButton({ onLog(r, food); open = null }) { Text("Log it") }
-                    !r.done && r.trackable -> TextButton({ onCheck(); open = null }) { Text("Check now") }
-                    else -> TextButton({ open = null }) { Text("OK") }
+                    food != null -> TextButton({ onLog(r, food); close() }) { Text("Log it") }
+                    !r.done && r.trackable -> TextButton(
+                        {
+                            checking = true
+                            scope.launch { onCheck(); checking = false; checkedNow = true }
+                        },
+                        enabled = !checking,
+                    ) { Text(if (checking) "Checking…" else "Check now") }
+                    else -> TextButton(close) { Text("OK") }
                 }
             },
+            // Removes it from this list only; an email already sent stays sent.
+            dismissButton = { TextButton({ onDelete(r.id); close() }) { Text("Delete", color = c.muted) } },
         )
     }
 }
