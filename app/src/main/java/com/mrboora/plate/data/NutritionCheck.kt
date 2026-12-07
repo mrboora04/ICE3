@@ -83,20 +83,35 @@ object NutritionCheck {
     /** "Coke Zero", "Diet Pepsi", "coca-cola-sans-sucres": a product of its own, never compared with the regular one. */
     fun isDiet(item: FoodItem): Boolean = DIET.containsMatchIn("${item.name} ${item.brand}".lowercase().replace('-', ' '))
 
-    private fun productKey(item: FoodItem) =
-        item.name.lowercase().replace(Regex("[^a-z0-9]"), "") + if (isDiet(item)) "|diet" else ""
+    private val SIZE = Regex(
+        """\b\d+(?:[.,]\d+)?\s*(?:fl\.?\s?oz|oz|ml|cl|dl|l|lt|litros?|litres?|liters?|g|kg)\b|\b\d+\s*(?:-\s*)?(?:pack|pk|ct|count)\b""",
+    )
+    private val CONTAINER = Regex("""\b(?:bottles?|cans?|glass|btl|tin|cartons?|pet|plastic|glass bottle|mini|single)\b""")
+
+    /**
+     * The product a listing is, without its size or container: "Coca-Cola Bottle, 12 fl oz",
+     * "Coca Cola 350ml" and "COCA COLA 50CL" are all "cocacola" (2.15.25 test: the same cola in
+     * eight rows, one per bottle size). Values are per 100 g or ml, so sizes don't change them.
+     */
+    fun baseName(name: String): String {
+        val n = name.lowercase().replace(Regex("""\([^)]*\)"""), " ")
+        return norm(CONTAINER.replace(SIZE.replace(n, " "), " ")).ifEmpty { norm(name) }
+    }
+
+    private fun productKey(item: FoodItem) = baseName(item.name) + if (isDiet(item)) "|diet" else ""
 
     /**
      * Listings whose calories are far from the other listings of the same product: more than
-     * 1.8× the middle value (plus 15 kcal, so 0.3 vs 1 kcal waters aren't "3× off"), or less than
-     * its 1/1.8 (minus 15). Needs at least 3 listings of the product to know what's normal.
+     * 1.5× the middle value (plus 10 kcal, so 0.3 vs 1 kcal waters aren't "3× off"), or less than
+     * its 1/1.5 (minus 5). Needs at least 3 listings of the product to know what's normal.
+     * 2.15.25 test: a regular cola at 0, 18 and 78 kcal per 100 ml next to the usual 42.
      */
     fun outliers(items: List<FoodItem>): Set<FoodItem> {
         val out = HashSet<FoodItem>()
         items.groupBy(::productKey).values.filter { it.size >= 3 }.forEach { group ->
             val sorted = group.map { it.kcal100 }.sorted()
             val median = if (sorted.size % 2 == 1) sorted[sorted.size / 2] else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2f
-            group.filterTo(out) { it.kcal100 > median * 1.8f + 15f || it.kcal100 < median / 1.8f - 15f }
+            group.filterTo(out) { it.kcal100 > median * 1.5f + 10f || it.kcal100 < median / 1.5f - 5f }
         }
         return out
     }
@@ -129,13 +144,13 @@ object NutritionCheck {
     private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
 
     /**
-     * One row per name, brand and calories (to 5 kcal per 100): the best scored, at the place of
-     * the first one (which the service ranked highest). A regular and a zero cola with the same
-     * name and brand both stay; their calories differ.
+     * One row per product (name without its size, see [baseName]), brand and calories (to 5 kcal
+     * per 100): the best scored, at the place of the first one (which the service ranked highest).
+     * A regular and a zero cola with the same name and brand both stay; their calories differ.
      */
     fun dedupe(items: List<FoodItem>): List<FoodItem> {
         val groups = LinkedHashMap<Any, MutableList<FoodItem>>()
-        items.forEach { groups.getOrPut(Triple(norm(it.name), norm(it.brand), Math.round(it.kcal100 / 5f))) { mutableListOf() }.add(it) }
+        items.forEach { groups.getOrPut(Triple(baseName(it.name), norm(it.brand), Math.round(it.kcal100 / 5f))) { mutableListOf() }.add(it) }
         return groups.values.map { g -> g.maxBy { it.quality } }
     }
 }
