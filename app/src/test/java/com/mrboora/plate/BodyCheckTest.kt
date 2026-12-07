@@ -13,7 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** "Your body vs your logged calories": real burn from the person's own log and scale. */
+/** "Your log vs your scale": real burn from the person's own log and scale. */
 class BodyCheckTest {
     private val p = Profile(
         name = "A", sex = Sex.MALE, age = 30, heightCm = 178f, weightKg = 85f, goalWeightKg = 78f,
@@ -35,8 +35,9 @@ class BodyCheckTest {
         // Eating 550 under the formula's burn and losing exactly what that predicts.
         val (days, w) = weeks(life - 550f, -550f * 7f / Forecast.KCAL_PER_KG)
         val r = BodyCheck.check(p, days, w, emptyMap(), today)
-        assertEquals(BodyCheck.Outcome.MATCHES, r.outcome)
+        assertEquals(BodyCheck.Outcome.WITHIN_ERROR, r.outcome)
         assertEquals(1f, r.usable, 0f)
+        assertEquals(null, BodyCheck.suggestion(p, 84f, r))
     }
 
     @Test fun burnsLessThanTheFormula() {
@@ -51,6 +52,8 @@ class BodyCheckTest {
         assertEquals(r.factor, r.usable, 0f)
         assertTrue(r.percent < 0)
         assertEquals(Forecast.dailyLife(p, 84f) * r.factor, BodyCheck.dailyLife(p, 84f, r), 0.5f)
+        // Offered as a suggestion only.
+        assertEquals(r.factor, BodyCheck.suggestion(p, 84f, r)!!.factor, 0f)
     }
 
     @Test fun workoutsAreKeptOutOfTheFactor() {
@@ -58,7 +61,7 @@ class BodyCheckTest {
         // 300 kcal of logged workouts every day, scale matches log + workouts: formula fits.
         val (days, w) = weeks(life + 300f - 550f, -550f * 7f / Forecast.KCAL_PER_KG)
         val workouts = days.associate { it.day to 300 }
-        assertEquals(BodyCheck.Outcome.MATCHES, BodyCheck.check(p, days, w, workouts, today).outcome)
+        assertEquals(BodyCheck.Outcome.WITHIN_ERROR, BodyCheck.check(p, days, w, workouts, today).outcome)
     }
 
     @Test fun impossibleGapIsALoggingGapNotABody() {
@@ -77,10 +80,34 @@ class BodyCheckTest {
             p, (1..10).map { day(today - it, life) }, listOf(WeightEntry(today - 10, 85f), WeightEntry(today, 84.8f)), emptyMap(), today,
         )
         assertEquals(BodyCheck.Outcome.NOT_YET, r.outcome)
-        assertEquals(listOf("4 more fully logged days", "2 more weigh-ins"), r.needs)
+        assertEquals(listOf("4 more fully logged days", "2 more weigh-ins, a week or two apart"), r.needs)
         // Half-logged days (a banana) don't count.
         val (days, w) = weeks(life - 550f, -0.5f)
         val halfLogged = days.map { if (it.day % 2 == 0L) it.copy(kcal = 150f) else it }
         assertEquals(BodyCheck.Outcome.NOT_YET, BodyCheck.check(p, halfLogged, w, emptyMap(), today).outcome)
+    }
+
+    @Test fun smallGapsAreWithinTheMethodsError() {
+        val life = Forecast.dailyLife(p, 84f)
+        // Loses 0.35 kg a week instead of 0.5: 165 kcal a day off, under the 300 kcal error.
+        val (days, w) = weeks(life - 550f, -0.35f)
+        assertEquals(BodyCheck.Outcome.WITHIN_ERROR, BodyCheck.check(p, days, w, emptyMap(), today).outcome)
+    }
+
+    @Test fun weighInsCountOnlyAWeekApartAndEstimatesNeverCount() {
+        val life = Forecast.dailyLife(p, 84f)
+        val (days, _) = weeks(life - 550f, -0.2f)
+        // Twice a week for two weeks: 5 weigh-ins, but only 3 a week or more apart.
+        val twiceAWeek = listOf(14L, 11L, 7L, 4L, 0L).map { WeightEntry(today - it, 85f) }
+        assertEquals(3, BodyCheck.spaced(twiceAWeek).size)
+        assertEquals(BodyCheck.Outcome.NOT_YET, BodyCheck.check(p, days, twiceAWeek, emptyMap(), today).outcome)
+        // Every 2 weeks over 6 weeks is enough weigh-ins.
+        val fortnightly = listOf(42L, 28L, 14L, 0L).map { WeightEntry(today - it, 85f) }
+        assertEquals(4, BodyCheck.spaced(fortnightly).size)
+        // Estimated days are left out of the check entirely.
+        val estimated = days.map { it.copy(estimated = true) }
+        val r = BodyCheck.check(p, estimated, weeks(life - 550f, -0.2f).second, emptyMap(), today)
+        assertEquals(BodyCheck.Outcome.NOT_YET, r.outcome)
+        assertEquals(0, r.loggedDays)
     }
 }
