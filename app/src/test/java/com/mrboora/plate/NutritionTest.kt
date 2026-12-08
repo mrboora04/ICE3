@@ -582,6 +582,10 @@ class NutritionTest {
         fun row(brand: String, name: String) = FoodItem(name, brand = brand, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f)
         // 1. One extra word is fine with 3 or more ("honey" isn't in the menu's name).
         assertTrue(M.matches(FoodRequest(1, "Tim Hortons", "chocolate honey cruller", 0, false), row("Tim Hortons", "Chocolate Cruller")))
+        // A brand and the store it came from (Boora, Dec 8: "verka - Walmart – spicy para" stayed Waiting).
+        assertTrue(M.matches(FoodRequest(5, "verka - Walmart", "spicy para", 0, false), row("Verka", "Spicy Para (30 g)")))
+        assertTrue(M.matches(FoodRequest(6, "Verka from Walmart", "spicy para", 0, false), row("Verka", "Spicy Para (100 g)")))
+        assertFalse(M.matches(FoodRequest(7, "Amul - Walmart", "spicy para", 0, false), row("Verka", "Spicy Para (30 g)")))
         // ...but two words alone still both count, and the item must still be mostly what was asked.
         assertFalse(M.matches(FoodRequest(2, "Tim Hortons", "honey cruller", 0, false), row("Tim Hortons", "Chocolate Cruller")))
         assertFalse(M.matches(FoodRequest(3, "Tim Hortons", "chocolate honey cruller", 0, false), row("Tim Hortons", "Chocolate Honey Dip Donut")))

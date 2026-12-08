@@ -128,15 +128,17 @@ object MenuUpdates {
      */
     fun matches(r: FoodRequest, row: FoodItem): Boolean {
         val words = Spelling.words("${row.brand} ${row.name}").toSet()
-        // The restaurant: every word, with two-letter typos forgiven in longer names ("popoys" is Popeyes).
-        if (!r.placeTerms.all { t -> words.any { closeName(t, it) } }) return false
+        // The restaurant: every word of one part, with two-letter typos forgiven in longer names ("popoys"
+        // is Popeyes). A brand and a store ("verka - Walmart") need only the part the row is listed under.
+        val parts = r.placeParts
+        if (parts.isNotEmpty() && parts.none { part -> part.all { t -> words.any { closeName(t, it) } } }) return false
         // The item: every word, or all but one when 3 or more were typed ("chocolate honey cruller").
         val found = r.itemTerms.count { t -> words.any { Spelling.close(t, it) } }
         if (!Spelling.enough(found, r.itemTerms.size)) return false
         val asked = Spelling.numbers("${r.item} ${r.details}")
         if (!asked.all { it in Spelling.numbers(row.name) }) return false
         // The item's own name, words and numbers ("Beer 6% (lager)" → beer, 6, lager), without size words.
-        val nameWords = Spelling.words(row.name).filter { it !in SIZE_WORDS }
+        val nameWords = Spelling.words(row.name).filter { it !in SIZE_WORDS && !it.all(Char::isDigit) } // numbers count once, below
         val nameNumbers = Spelling.numbers(row.name)
         if (nameWords.isEmpty()) return true
         val covered = nameWords.count { w -> r.terms.any { Spelling.close(it, w) } } + nameNumbers.count { it in asked }
