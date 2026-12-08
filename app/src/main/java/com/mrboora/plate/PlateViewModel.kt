@@ -210,9 +210,27 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         w.lastOrNull()?.kg ?: (s as? ProfileState.Ready)?.profile?.weightKg
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val targets: StateFlow<Targets?> = combine(profileState, currentWeight) { s, w ->
+    /** The person's own daily-burn adjustment, 1 until they Apply a "log vs scale" suggestion. */
+    private val _burnFactor = MutableStateFlow(com.mrboora.plate.data.BurnFactor.get(app))
+    val burnFactor: StateFlow<Float> = _burnFactor
+
+    /** Apply a suggestion: only from its sheet's Apply button, never by itself. */
+    fun applyBurnFactor(factor: Float) {
+        com.mrboora.plate.data.BurnFactor.apply(getApplication(), factor, today())
+        _burnFactor.value = com.mrboora.plate.data.BurnFactor.get(getApplication())
+        refreshWidgets()
+    }
+
+    /** Undo from Profile: back to Plate's formula. */
+    fun clearBurnFactor() {
+        com.mrboora.plate.data.BurnFactor.clear(getApplication())
+        _burnFactor.value = 1f
+        refreshWidgets()
+    }
+
+    val targets: StateFlow<Targets?> = combine(profileState, currentWeight, _burnFactor) { s, w, f ->
         val p = (s as? ProfileState.Ready)?.profile ?: return@combine null
-        Nutrition.targets(if (w != null) p.copy(weightKg = w) else p)
+        Nutrition.targets(if (w != null) p.copy(weightKg = w) else p, f)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The last 120 days, one summary per logged day, newest first. */
@@ -224,6 +242,34 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     ) { e, w, kg, t -> com.mrboora.plate.data.History.summarise(e, w, kg, t?.kcal ?: 0) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** "Your log vs your scale" for the last weeks (premium; shown in test builds). */
+    val bodyCheck: StateFlow<com.mrboora.plate.data.BodyCheck.Result?> = combine(profileState, history, weights, workoutsByDay) { s, h, w, wk ->
+        val p = (s as? ProfileState.Ready)?.profile ?: return@combine null
+        com.mrboora.plate.data.BodyCheck.check(p, h, w, wk, today())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Days the person chose to skip in the missed-days sheet. */
+    private val _skippedDays = MutableStateFlow(com.mrboora.plate.data.MissedDays.skipped(app))
+    val skippedDays: StateFlow<Set<Long>> = _skippedDays
+
+    fun skipDay(day: Long) {
+        com.mrboora.plate.data.MissedDays.skip(getApplication(), day)
+        _skippedDays.value = com.mrboora.plate.data.MissedDays.skipped(getApplication())
+    }
+
+    /** "Use ≈ usual" for a missed day: one marked entry, editable, replaced by real food. */
+    fun useEstimate(day: Long, e: com.mrboora.plate.data.MissedDays.Estimate) = viewModelScope.launch {
+        dao.deleteEstimates(day)
+        dao.addEntry(com.mrboora.plate.data.MissedDays.entry(day, e))
+        refreshWidgets()
+    }
+
+    /** "Edit number" on an estimated day. */
+    fun setEstimateKcal(entry: FoodEntry, kcal: Float) = viewModelScope.launch {
+        val r = if (entry.kcal > 0f) kcal / entry.kcal else 1f
+        dao.updateEntry(entry.copy(kcal = kcal, protein = entry.protein * r, carbs = entry.carbs * r, fat = entry.fat * r))
+    }
 
     fun showDay(day: Long) { _day.value = day.coerceAtMost(today()) }
 
@@ -244,6 +290,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     private fun w(food: FoodItem, amount: Float) = com.mrboora.plate.data.Portions.weight(food, amount)
 
     fun addEntry(meal: Meal, food: FoodItem, grams: Float) = viewModelScope.launch {
+        dao.deleteEstimates(_day.value)
         dao.addEntry(
             FoodEntry(
                 day = _day.value, meal = meal, name = food.name, brand = food.brand, grams = grams,

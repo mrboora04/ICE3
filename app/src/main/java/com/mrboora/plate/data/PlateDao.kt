@@ -15,6 +15,10 @@ interface PlateDao {
     @Upsert
     suspend fun saveProfile(profile: Profile)
 
+    /** Logging real food for a day replaces its estimate ([MissedDays]). */
+    @Query("DELETE FROM food_entry WHERE day = :day AND unit = 'estimate'")
+    suspend fun deleteEstimates(day: Long)
+
     @Query("SELECT * FROM food_entry WHERE day = :day ORDER BY createdAt")
     fun entries(day: Long): Flow<List<FoodEntry>>
 

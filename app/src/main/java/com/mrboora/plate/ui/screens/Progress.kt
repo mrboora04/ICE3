@@ -118,6 +118,8 @@ fun ProgressScreen(
     onUnlockSelfies: () -> Unit = {},
     /** Cards whose selfie starts out shown (screenshots). */
     selfiesOpen: Set<Long> = emptySet(),
+    /** "Your log vs your scale" card, given what opens the weight dialog; empty to leave it out. */
+    logScale: @Composable (onAddWeight: () -> Unit) -> Unit = {},
 ) {
     val c = Plate.colors
     var logging by remember { mutableStateOf(startLogging) }
@@ -155,6 +157,7 @@ fun ProgressScreen(
             }
         }
         item { MonthCalendar(byDay, onOpenDay, Modifier.padding(horizontal = 16.dp)) }
+        item { logScale { logging = true } }
         item { selfies() }
         item {
             WeightCard(
@@ -259,13 +262,16 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
                             val sum = byDay[date.toEpochDay()]
                             val status = sum?.status ?: DayStatus.NOT_LOGGED
                             val future = date.isAfter(today)
-                            val label = when (status) {
+                            // An estimated day: a dashed ring, never a status colour (mockup, Dec 8).
+                            val estimate = sum?.estimated == true
+                            val label = if (estimate) "estimated" else when (status) {
                                 DayStatus.ON_TARGET -> "on target"; DayStatus.OVER -> "over"
                                 DayStatus.UNDER -> "under"; DayStatus.NOT_LOGGED -> "not logged"
                             }
                             Box(
                                 Modifier.size(34.dp).clip(CircleShape)
-                                    .background(if (future || sum == null) Color.Transparent else StatusColors.soft(status, c))
+                                    .background(if (future || sum == null || estimate) Color.Transparent else StatusColors.soft(status, c))
+                                    .let { if (estimate) it.dashedBorder(c.muted, 17.dp) else it }
                                     .let { if (date == today) it.border(2.dp, c.ink, CircleShape) else it }
                                     .let { if (!future) it.clickable { onOpenDay(date.toEpochDay()) } else it }
                                     .semantics { contentDescription = "${date.format(DateTimeFormatter.ofPattern("MMMM d"))}, $label" },
@@ -275,7 +281,7 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
                                     "$n", style = MaterialTheme.typography.labelMedium.merge(tab),
                                     color = when {
                                         future -> c.muted.copy(alpha = 0.5f)
-                                        sum == null -> c.muted
+                                        sum == null || estimate -> c.muted
                                         else -> StatusColors.strong(status, c)
                                     },
                                     fontWeight = if (date == today) FontWeight.Bold else FontWeight.Medium,

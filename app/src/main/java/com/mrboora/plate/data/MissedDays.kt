@@ -23,7 +23,7 @@ import java.time.LocalDate
 object MissedDays {
     /** [FoodEntry.unit] of an estimated day's entry. */
     const val UNIT = "estimate"
-    const val NAME = "Estimated day"
+    const val NAME = "Usual day (estimate)"
     const val WINDOW = 14
     const val MIN_REAL_DAYS = 7
     const val MAX_IN_A_ROW = 5

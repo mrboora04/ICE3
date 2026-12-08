@@ -191,7 +191,7 @@ fun ProfileForm(initial: Profile?, saveLabel: String, onUnits: (Units.Prefs) -> 
         Field("Daily water goal (${u.volume.label})", water, { water = it }, err("water"), KeyboardType.Number)
 
         if (preview != null) {
-            val t = Nutrition.targets(preview)
+            val t = Nutrition.targets(preview, com.mrboora.plate.data.BurnFactor.get(androidx.compose.ui.platform.LocalContext.current))
             PlateCard {
                 Eyebrow("Your daily target")
                 Text(
