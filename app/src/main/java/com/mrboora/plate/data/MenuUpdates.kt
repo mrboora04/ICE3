@@ -128,7 +128,11 @@ object MenuUpdates {
      */
     fun matches(r: FoodRequest, row: FoodItem): Boolean {
         val words = Spelling.words("${row.brand} ${row.name}").toSet()
-        if (!r.terms.all { t -> words.any { Spelling.close(t, it) } }) return false
+        // The restaurant: every word, with two-letter typos forgiven in longer names ("popoys" is Popeyes).
+        if (!r.placeTerms.all { t -> words.any { closeName(t, it) } }) return false
+        // The item: every word, or all but one when 3 or more were typed ("chocolate honey cruller").
+        val found = r.itemTerms.count { t -> words.any { Spelling.close(t, it) } }
+        if (!Spelling.enough(found, r.itemTerms.size)) return false
         val asked = Spelling.numbers("${r.item} ${r.details}")
         if (!asked.all { it in Spelling.numbers(row.name) }) return false
         // The item's own name, words and numbers ("Beer 6% (lager)" → beer, 6, lager), without size words.
@@ -138,6 +142,10 @@ object MenuUpdates {
         val covered = nameWords.count { w -> r.terms.any { Spelling.close(it, w) } } + nameNumbers.count { it in asked }
         return covered * 2 > nameWords.size + nameNumbers.size
     }
+
+    /** A restaurant's name typed from memory: one letter off for short names, two for 5 letters or more. */
+    internal fun closeName(typed: String, word: String): Boolean =
+        Spelling.close(typed, word) || (typed.length >= 5 && kotlin.math.abs(typed.length - word.length) <= 2 && Spelling.distance(typed, word) <= 2)
 
     /** Pending requests whose words all appear in some restaurant row (chain + item). */
     fun fulfilled(requests: List<FoodRequest>, rows: List<FoodItem>): List<FoodRequest> {

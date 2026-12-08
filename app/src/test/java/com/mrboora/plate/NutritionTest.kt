@@ -574,6 +574,35 @@ class NutritionTest {
         assertFalse(com.mrboora.plate.data.Spelling.containsTerm("12 piece nuggets", "2"))
     }
 
+    /** Tester's request run on 2.15.25 (Dec 6): five fixes to how a request is matched. */
+    @Test
+    fun requestsMatchLikeSearchDoes() {
+        val M = com.mrboora.plate.data.MenuUpdates
+        val R = com.mrboora.plate.data.Requests
+        fun row(brand: String, name: String) = FoodItem(name, brand = brand, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f)
+        // 1. One extra word is fine with 3 or more ("honey" isn't in the menu's name).
+        assertTrue(M.matches(FoodRequest(1, "Tim Hortons", "chocolate honey cruller", 0, false), row("Tim Hortons", "Chocolate Cruller")))
+        // ...but two words alone still both count, and the item must still be mostly what was asked.
+        assertFalse(M.matches(FoodRequest(2, "Tim Hortons", "honey cruller", 0, false), row("Tim Hortons", "Chocolate Cruller")))
+        assertFalse(M.matches(FoodRequest(3, "Tim Hortons", "chocolate honey cruller", 0, false), row("Tim Hortons", "Chocolate Honey Dip Donut")))
+        // 2. A restaurant typed from memory: two letters off in a longer name.
+        assertTrue(M.matches(FoodRequest(4, "popoys", "chicken sandwich", 0, false), row("Popeyes", "Chicken Sandwich")))
+        assertFalse(M.matches(FoodRequest(5, "popoys", "chicken sandwich", 0, false), row("Pizza Pizza", "Chicken Sandwich")))
+        // 3. A smoothie bowl, or a made-up word, isn't a homemade shake.
+        assertFalse(FoodRequest(7, "", "dragon fruit smoothie bowl xyz", 0, false).homemade)
+        assertFalse(FoodRequest(8, "", "acai smoothie bowl", 0, false).homemade)
+        assertFalse(FoodRequest(9, "", "mango smoothie xyz", 0, false).homemade)
+        assertTrue(FoodRequest(10, "", "dry fruit shake", 0, false).homemade)
+        assertTrue(FoodRequest(11, "", "3 banana 30g 4 blend berry shake", 0, false).homemade)
+        // 4. "info not found" isn't part of the name.
+        assertEquals("Harvey's angus burger", R.clean("Harvey's angus burger info not found"))
+        assertEquals("Harvey's angus burger", R.clean("Harvey's angus burger (nutrition info not found)"))
+        assertEquals("Greek yogurt 0%", R.clean("Greek yogurt 0% - no info"))
+        val noted = FoodRequest(12, "Harvey's", "angus burger info not found", 0, false)
+        assertEquals("Harvey's – angus burger", noted.label)
+        assertTrue(M.matches(noted, row("Harvey's", "Angus Burger")))
+    }
+
     @Test
     fun onlineDrinksAreMeasuredInMl() {
         val budweiser = org.json.JSONObject("""{"product_name":"Budweiser","brands":"Budweiser","nutrition_data_per":"100ml",
