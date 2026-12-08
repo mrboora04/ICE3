@@ -203,4 +203,54 @@ class NutritionDataTest {
         assertNotNull(wrong)
         assertEquals(NutritionCheck.REJECTED, wrong!!.quality)
     }
+
+    private fun usda(name: String, kcal: Double, carbs: Double, ml: Int, household: String, brand: String = "Coca-Cola", cat: String = "Soda", unit: String = "MLT") = JSONObject(
+        """{"description":"$name","dataType":"Branded","brandName":"$brand","servingSize":$ml,"servingSizeUnit":"$unit",
+        "householdServingFullText":"$household","foodCategory":"$cat",
+        "foodNutrients":[{"nutrientNumber":"208","value":$kcal,"unitName":"KCAL"},{"nutrientNumber":"205","value":$carbs,"unitName":"G"},
+        {"nutrientNumber":"203","value":0,"unitName":"G"},{"nutrientNumber":"204","value":0,"unitName":"G"}]}""",
+    )
+
+    /** 2.15.25 test, step 16: what "Coca-Cola" showed online, and what it should show. */
+    @Test fun cocaColaSearchPutsCokeFirstOnce() {
+        val usdaRows = listOf(
+            usda("Minute Maid Lemonade", 46.0, 11.5, 591, "1 bottle"),
+            usda("Powerade, Mountain Berry Blast", 21.0, 5.6, 591, "20 fl oz"),
+            usda("Dasani Water", 0.0, 0.0, 591, "1 bottle", cat = "Water"),
+            usda("Coca-Cola Bottle, 12 fl oz", 39.0, 10.6, 355, "12 fl oz (360 ml)"),
+            usda("Coca-Cola Bottle, 20 fl oz", 39.0, 10.6, 591, "1 bottle"),
+            usda("Coca-Cola Bottle, 24 fl oz", 78.0, 21.0, 360, "24 fl oz"),
+            usda("Coca-Cola Can", 0.0, 0.0, 355, "1 can"),
+            usda("Coca-Cola", 18.0, 4.5, 355, "1 can"),
+            usda("Tic Tac Coca-Cola", 390.0, 97.0, 49, "1 pack", brand = "Tic Tac", cat = "Candy", unit = "G"),
+        ).mapNotNull { UsdaFoods.parse(it) }
+        val offRows = cokeSearch.mapNotNull { OpenFoodFacts.parse(it) }
+        val shown = OpenFoodFacts.rank(NutritionCheck.clean(OnlineFoods.interleave(offRows, usdaRows)), "Coca-Cola")
+        val names = shown.map { it.name }
+        // Coke comes before the company's other drinks.
+        val lastCoke = names.indexOfLast { it.lowercase().replace("-", " ").startsWith("coca cola") }
+        listOf("Minute Maid Lemonade", "Powerade, Mountain Berry Blast", "Dasani Water").forEach {
+            assertTrue("$it should rank after every Coca-Cola", names.indexOf(it) > lastCoke)
+        }
+        // One regular Coca-Cola row from the bottle sizes, not one per size.
+        assertTrue(names.count { it.startsWith("Coca-Cola Bottle") } <= 1)
+        // A regular cola at 0, 18 or 78 kcal per 100 ml is a wrong listing.
+        assertTrue(shown.filterNot(NutritionCheck::isDiet).filter { it.name.startsWith("Coca") }.all { it.kcal100 in 30f..50f })
+        // Mints with cola flavour are food, not a glass of cola.
+        assertFalse(usdaRows.first { it.name.startsWith("Tic Tac") }.drink)
+    }
+
+    @Test fun servingLabelsAreTidy() {
+        assertEquals("", OpenFoodFacts.servingText("150.0g"))
+        assertEquals("", OpenFoodFacts.servingText("8.55 oza"))
+        assertEquals("1 can (355 ml)", OpenFoodFacts.servingText("1 can (355 ml)"))
+        assertEquals("2 tbsp", OpenFoodFacts.servingText("2 tbsp"))
+        assertEquals("12 fl oz (355 ml)", OpenFoodFacts.servingText("12 fl oz (360 ml)", 355.0, "ml"))
+        val item = UsdaFoods.parse(usda("Coca-Cola Bottle, 12 fl oz", 39.0, 10.6, 355, "12 fl oz (360 ml)"))!!
+        assertEquals("12 fl oz (355 ml)", item.servingLabel)
+        assertEquals("The Coca-Cola Company", UsdaFoods.brand("The Coca-Cola Company-0049000000016"))
+        assertEquals("cocacola", NutritionCheck.baseName("Coca-Cola Bottle, 20 fl oz"))
+        assertEquals("cocacola", NutritionCheck.baseName("COCA COLA 50CL"))
+        assertEquals("cocacola", NutritionCheck.baseName("Coca-Cola 1 Litro"))
+    }
 }

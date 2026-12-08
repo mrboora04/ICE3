@@ -20,7 +20,7 @@ object OpenFoodFacts {
      * Uses the newer search service first; the classic search.pl endpoint is often
      * overloaded (HTTP 503), so it is only a fallback.
      */
-    suspend fun search(query: String): List<FoodItem> = NutritionCheck.clean(listings(query))
+    suspend fun search(query: String): List<FoodItem> = rank(NutritionCheck.clean(listings(query)), query)
 
     /** Every matching listing, unchecked: [OnlineFoods] checks them together with USDA's. */
     suspend fun listings(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
@@ -44,6 +44,61 @@ object OpenFoodFacts {
             val compact = norm("${item.name} ${item.brand}").replace(" ", "")
             terms.all { t -> words.any { it.startsWith(t) } || (t.length >= 4 && compact.contains(t)) }
         }
+    }
+
+    /**
+     * Puts what the user asked for first. 2.15.25 test: "Coca-Cola" listed Minute Maid Lemonade,
+     * Powerade and Dasani above Coke, because the Coca-Cola Company is their brand. So:
+     *  0. the name starts with what was typed ("Coca-Cola", "Coca-Cola Cherry")
+     *  1. every word is in the name ("Tic Tac Coca-Cola")
+     *  2. some words only match the brand (Powerade by Coca-Cola)
+     * Within a group the order stays as it was (trusted listings first, then each source's ranking).
+     */
+    fun rank(items: List<FoodItem>, query: String): List<FoodItem> {
+        val terms = norm(query.replace('&', ' ')).split(' ').filter { it.length > 1 && it !in STOP }
+        if (terms.isEmpty()) return items
+        val compactQuery = terms.joinToString("")
+        return items.sortedBy { item ->
+            val name = norm(item.name.replace('&', ' '))
+            val words = name.split(' ')
+            val compact = name.replace(" ", "")
+            val inName = terms.all { t -> words.any { it.startsWith(t) } || (t.length >= 4 && compact.contains(t)) }
+            when {
+                compact.startsWith(compactQuery) -> 0
+                inName -> 1
+                else -> 2
+            }
+        }
+    }
+
+    private val UNIT_WORDS = setOf(
+        "g", "gr", "gram", "grams", "kg", "mg", "ml", "cl", "dl", "l", "lt", "litre", "liter", "oz", "floz", "lb",
+        "cup", "cups", "can", "cans", "bottle", "bottles", "glass", "piece", "pieces", "pc", "pcs", "slice", "slices",
+        "portion", "portions", "serving", "servings", "tbsp", "tsp", "bar", "bars", "pack", "packet", "cookie", "cookies",
+        "biscuit", "biscuits", "item", "items", "unit", "units", "scoop", "scoops", "stick", "sticks", "pouch", "carton",
+        "box", "bag", "sachet", "tablet", "tablets", "mints", "pot", "egg", "eggs", "wrap", "patty",
+    )
+
+    /**
+     * Tidies a serving label from a label database. 2.15.25 test: "150.0g (146 ml)" and "8.55 oza".
+     *  - "150.0g" → "150 g"
+     *  - a bare weight or volume ("150 g") → "" (the amount chip already says it, in g or ml)
+     *  - a number and a word that isn't a unit ("8.55 oza") → "" (a typo; the amount shows instead)
+     *  - "12 fl oz (360 ml)" with [amount] 355 ml → "12 fl oz (355 ml)": one size in brackets, the one used
+     */
+    internal fun servingText(label: String, amount: Double? = null, unit: String = "g"): String {
+        var t = label.trim().replace(Regex("""\s+"""), " ")
+            .replace(Regex("""(\d)(g|ml|kg|oz|cl|l)\b""", RegexOption.IGNORE_CASE), "$1 $2")
+            .replace(Regex("""(\d)[.,]0+\b"""), "$1")
+        if (t.isEmpty()) return ""
+        if (amount != null) t = t.replace(Regex("""\s*\([^)]*\)"""), "").trim()
+        val one = Regex("""^[\d.,/]+\s*([a-zA-Z.]+)$""").find(t)
+        if (one != null) {
+            val w = one.groupValues[1].lowercase().replace(".", "")
+            if (w in setOf("g", "gr", "ml", "grams", "gram") || w !in UNIT_WORDS) return ""
+        }
+        if (amount != null) return "$t (${amount.toInt()} $unit)"
+        return t
     }
 
     private suspend fun searchRaw(q: String): List<FoodItem> {
@@ -99,7 +154,8 @@ object OpenFoodFacts {
         val packMl = ML.find(p.optString("quantity").lowercase())?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.times(UNIT_ML.getValue(m.groupValues[2])) }
         // A pack in ml alone doesn't make a drink: oil, syrup and ketchup come in bottles too.
         val drink = p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || (packMl != null && kcal <= 150)
-        val (servingLabel, servingAmount) = drinkServing(drink, packMl, p.optString("serving_size"), p.optString("quantity"), cats, serving, p.has("serving_quantity"))
+        val (rawServing, servingAmount) = drinkServing(drink, packMl, p.optString("serving_size"), p.optString("quantity"), cats, serving, p.has("serving_quantity"))
+        val servingLabel = servingText(rawServing)
         val unknown = buildString {
             if (num("proteins_100g") == null) append('p')
             if (num("carbohydrates_100g") == null) append('c')

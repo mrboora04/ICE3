@@ -60,14 +60,23 @@ object UsdaFoods {
         val perMl = unit == "ml" || unit == "mlt"
         // Branded drinks are listed per 100 ml; whole-food ones (milk, juice) are known by name,
         // not by category ("Fruits and Fruit Juices" holds bananas too).
-        val drink = perMl || Portions.isDrink(FoodItem(desc, kcal100 = 0f, protein100 = 0f, carbs100 = 0f, fat100 = 0f))
+        // A brand-name food weighed in grams is a drink only when its category says so: "Tic Tac
+        // Coca-Cola" mints are candy, not a glass of cola (2.15.25 test).
+        val category = f.optString("brandedFoodCategory").ifBlank { f.optString("foodCategory") }.lowercase()
+        val byName = Portions.isDrink(FoodItem(desc, kcal100 = 0f, protein100 = 0f, carbs100 = 0f, fat100 = 0f))
+        val drink = perMl || when {
+            !branded -> byName
+            category.isBlank() -> byName && kcal <= 150
+            else -> DRINK_CATEGORY.containsMatchIn(category) && !NOT_POURED.containsMatchIn(category)
+        }
         val size = f.optDouble("servingSize").takeUnless { it.isNaN() || it <= 0 }
         val household = f.optString("householdServingFullText").trim().lowercase()
+        // "12 fl oz (360 ml)" with a 355 ml serving showed as "12 fl oz (360 ml) (355 ml)" (2.15.25 test).
         val servingLabel = when {
             size == null -> ""
-            household.isNotBlank() && !household.first().isDigit() -> "1 $household (${size.toInt()} ${if (perMl) "ml" else "g"})"
-            household.isNotBlank() -> "$household (${size.toInt()} ${if (perMl) "ml" else "g"})"
-            else -> "${size.toInt()} ${if (perMl) "ml" else "g"}"
+            household.isBlank() -> "${size.toInt()} ${if (perMl) "ml" else "g"}"
+            else -> OpenFoodFacts.servingText(household, size, if (perMl) "ml" else "g")
+                .let { if (it.isNotEmpty() && !it.first().isDigit()) "1 $it" else it }
         }
         val unknown = buildString {
             if (g("203") == null) append('p')
@@ -76,7 +85,7 @@ object UsdaFoods {
         }
         val item = FoodItem(
             name = if (branded) tidy(desc) else desc,
-            brand = if (branded) tidy(f.optString("brandName").ifBlank { f.optString("brandOwner") }) else "",
+            brand = if (branded) brand(f.optString("brandName").ifBlank { f.optString("brandOwner") }) else "",
             kcal100 = kcal.toFloat(),
             protein100 = (g("203") ?: 0.0).toFloat(),
             carbs100 = (g("205") ?: 0.0).toFloat(),
@@ -98,6 +107,13 @@ object UsdaFoods {
             micros = checked.micros.mapValues { it.value * d }, servingG = if (size == null) 250f else checked.servingG,
         )
     }
+
+    private val DRINK_CATEGORY = Regex("""soda|soft drink|beverage|drink|juice|water|tea\b|coffee|milk|beer|wine|liquor|spirit|smoothie""")
+
+    private val NOT_POURED = Regex("""powder|mix|additive|creamer|ground|bean|candy|confection""")
+
+    /** "The Coca-Cola Company-0049000000016" → "The Coca-Cola Company": a barcode isn't part of the brand. */
+    internal fun brand(raw: String): String = tidy(raw.replace(Regex("""[\s-]*\d{6,}\s*$"""), ""))
 
     /** "COCA-COLA, COLA" → "Coca-Cola, Cola". Names already in mixed case stay as they are. */
     internal fun tidy(s: String): String {
@@ -134,7 +150,7 @@ object OnlineFoods {
         val a = off.await()
         val b = usda.await()
         if (a.isFailure && b.isFailure) throw a.exceptionOrNull()!!
-        NutritionCheck.clean(interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList())))
+        OpenFoodFacts.rank(NutritionCheck.clean(interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList()))), query)
     }
 
     /** Alternates the two lists, so each source's best matches come first. */
