@@ -76,6 +76,7 @@ data class FoodEntry(
 
     val amountText: String get() {
         if (unit == "item") return "${trimNum(grams)} ×"
+        if (unit == MissedDays.UNIT) return "≈"
         val u = if (unit == "ml") "ml" else "g"
         val times = if (portion > 0f) grams / portion else 1f
         return if (portion > 0f && times > 1.01f && kotlin.math.abs(times - kotlin.math.round(times)) < 0.01f)

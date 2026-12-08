@@ -15,6 +15,8 @@ data class DaySummary(
     /** Foods eaten that day, biggest first (same food added up). */
     val foods: List<Pair<String, Float>>,
     val status: DayStatus,
+    /** Not logged: filled in with an estimate ([MissedDays]). Counts in the forecast, never in [BodyCheck]. */
+    val estimated: Boolean = false,
 )
 
 object History {
@@ -50,6 +52,7 @@ object History {
                 foods = list.groupBy { it.name }.map { (n, es) -> n to es.sumOf { it.kcal.toDouble() }.toFloat() }
                     .sortedByDescending { it.second },
                 status = status(kcal, target),
+                estimated = list.any { it.unit == MissedDays.UNIT },
             )
         }.sortedByDescending { it.day }
     }
