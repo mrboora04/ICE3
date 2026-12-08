@@ -1,11 +1,11 @@
 {
-  "versionCode": 69,
-  "versionName": "2.15.25",
+  "versionCode": 70,
+  "versionName": "2.15.26",
   "notes": [
-    "Fixes from the 2.15.24 test: Back no longer crashes, Back returns to sizes, biggest text fits",
-    "Online nutrition leaves out bad listings and adds USDA foods, with first vitamins and minerals",
-    "Selfie tips blur your last photo and block screenshots; the Today widget fills its whole space"
+    "Coca-Cola online: Coke first, one row per product, tidier servings",
+    "Requests match more easily, can be deleted, and Check now tells you if it's still waiting",
+    "Vitamins and minerals are saved with what you log"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "4ef2da3e5b7d6f02aa77dc2badff2e56f5880e4af5c4c00778198b2461b0ffb6"
+  "sha256": "e88d7cf0cfac40dd8811f8770a4c8cb7139ca5e29a52a0b52c0d7e1cb2b8eb1e"
 }
