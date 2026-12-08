@@ -166,6 +166,34 @@ class NutritionDataTest {
         assertEquals(89, Micro.percentDv("vitC", totals.getValue("vitC")))
     }
 
+    @Test fun micronutrientsAreSavedWithTheLog() {
+        // Saved as text; unknown keys and bad numbers dropped; read back the same.
+        val m = mapOf("vitC" to 53.2f, "calcium" to 120f, "bogus" to 1f, "iron" to Float.NaN)
+        val text = Micro.encode(m)
+        assertEquals("calcium=120;vitC=53.2", text)
+        assertEquals(mapOf("calcium" to 120f, "vitC" to 53.2f), Micro.decode(text))
+        assertTrue(Micro.decode("").isEmpty())
+        // An entry stores what the amount eaten gives: 150 g of orange.
+        val orange = FoodItem("Orange", kcal100 = 47f, protein100 = 0.9f, carbs100 = 12f, fat100 = 0.1f, micros = mapOf("vitC" to 53.2f))
+        assertEquals(79.8f, Micro.forAmount(orange, 150f).getValue("vitC"), 0.01f)
+        // Per-item foods: two items give twice the item's values.
+        val bar = FoodItem("Bar", kcal100 = 200f, protein100 = 10f, carbs100 = 20f, fat100 = 8f, perItem = true, micros = mapOf("fibre" to 3f))
+        assertEquals(6f, Micro.forAmount(bar, 2f).getValue("fibre"), 0.01f)
+        // Changing an entry's amount scales its vitamins with its calories.
+        val e = com.mrboora.plate.data.FoodEntry(
+            day = 1, meal = com.mrboora.plate.data.Meal.SNACK, name = "Orange", brand = "", grams = 150f,
+            kcal = 70.5f, protein = 1.35f, carbs = 18f, fat = 0.15f, micros = Micro.encode(Micro.forAmount(orange, 150f)),
+        )
+        assertEquals(159.6f, e.withAmount(300f).microsMap.getValue("vitC"), 0.1f)
+        assertEquals("", e.copy(micros = "").withAmount(300f).micros)
+        // A day's totals add the entries up.
+        assertEquals(85.8f, Micro.sum(listOf(e.microsMap, mapOf("vitC" to 6f))).getValue("vitC"), 0.1f)
+        // The built-in list reads an optional vitamins column.
+        val cnf = com.mrboora.plate.data.CanadianFoods.parseLine("\"Orange, raw\",47,0.9,11.8,0.1,140,1 fruit,9,vitC=53.2;fibre=2.4")!!
+        assertEquals(53.2f, cnf.micros.getValue("vitC"), 0.01f)
+        assertTrue(com.mrboora.plate.data.CanadianFoods.parseLine("Cheese souffle,204,9.5,5.9,15.7,100.4,250 ml,22")!!.micros.isEmpty())
+    }
+
     @Test fun bothSourcesAlternate() {
         assertEquals(listOf(1, 10, 2, 20, 3), OnlineFoods.interleave(listOf(1, 2, 3), listOf(10, 20)))
     }
