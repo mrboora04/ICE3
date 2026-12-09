@@ -89,8 +89,14 @@ object Portions {
         return if (',' in n) n.substringBefore(',').trim() else n
     }
 
+    /** Candy words: mints, gum and sweets are never drinks, whatever flavour they are named after. */
+    val CANDY = Regex("""\b(?:mints|breath mints?|candy|candies|chewing gum|gum|lozenges?|gumm(?:y|ies)|lollipops?|pastilles?|tic tac|jelly beans?)\b""")
+
     /** True for things you pour into a glass. */
     fun isDrink(food: FoodItem): Boolean {
+        // Cola-flavoured mints or gum are candy, never a glass (2.15.28 test: Tic Tac
+        // "Coca-Cola" mints showed "1 glass (250 ml)" because "coca-cola" ends in "cola").
+        if (CANDY.containsMatchIn("${food.name} ${food.brand}".lowercase())) return false
         if (food.drink) return true
         if (food.perItem) return false
         val n = food.name.lowercase()

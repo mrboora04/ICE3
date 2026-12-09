@@ -215,7 +215,7 @@ object OpenFoodFacts {
         return if (hasServing && servingSize.isNotBlank()) servingSize to serving else "1 glass (250 ml)" to 250.0
     }
 
-    private val CANDY = Regex("""\b(?:mints|breath mints?|candy|candies|chewing gum|gum|lozenges?|gumm(?:y|ies)|lollipops?|pastilles?|tic tac|jelly beans?)\b""")
+    private val CANDY = Portions.CANDY
     private val CANDY_CATEGORIES = setOf("en:candies", "en:confectioneries", "en:chewing-gum", "en:sugar-free-chewing-gum", "en:mints")
 
     private val CANNED = setOf("en:sodas", "en:beers", "en:energy-drinks", "en:carbonated-drinks", "en:colas")
