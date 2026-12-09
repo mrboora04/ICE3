@@ -145,6 +145,10 @@ fun AddFoodScreen(
     myDishes: List<FoodItem> = emptyList(),
     /** One of your own foods a request is asking for, checked before the request goes out. */
     alreadyHave: suspend (restaurant: String, item: String) -> FoodItem? = { _, _ -> null },
+    /** Dishes and their parts, for "Change it" and reading "burger lettuce wrap no mayo". */
+    dishes: List<com.mrboora.plate.data.YourWay.Dish> = emptyList(),
+    /** Logs without keeping it among your foods ("Just this once"). */
+    onAddOnce: (FoodItem, Float) -> Unit = onAdd,
 ) {
     val c = Plate.colors
     val scope = rememberCoroutineScope()
@@ -180,6 +184,9 @@ fun AddFoodScreen(
         )
     }
     var local by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    /** A dish being changed (Change it), then named and kept (Keep this version?). */
+    var changing by remember { mutableStateOf<YourWayDraft?>(null) }
+    var keeping by remember { mutableStateOf<YourWayDraft?>(null) }
     /** "Made by you": your own matches, shown above everything else. */
     var mine by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
     /** A request that looks like one of your own foods: the food, and the request to send anyway. */
@@ -320,6 +327,7 @@ fun AddFoodScreen(
     if (open != null) {
         FoodPage(
             open, pickedFrom, onBack = { picked = null; pickedAmount = null },
+            onChange = { changing = YourWayDraft.of(open, dishes) },
         ) {
             AmountSheet(open, initial = pickedAmount, onDismiss = { picked = null; pickedAmount = null }, foodTypes = foodTypes, inline = true) { chosen, grams ->
                 pickedAmount = null
@@ -498,6 +506,19 @@ fun AddFoodScreen(
                     }
                 }
             } else {
+                // "burger lettuce wrap no mayo": the dish and its changes, read as typed.
+                val reading = if (com.mrboora.plate.data.Templates.forText(query) != null || isPizza) null
+                    else com.mrboora.plate.data.YourWay.read(query, dishes)?.takeIf { it.changes.isNotEmpty() || it.dish.build }
+                if (reading != null) item(key = "yourway") {
+                    // A restaurant's own row when the rest of the words name one ("popeyes chicken sandwich no mayo").
+                    val from = if (reading.leftover.isBlank()) null else (mine + local).firstOrNull {
+                        com.mrboora.plate.data.YourWay.dishOf(it, dishes) == reading.dish &&
+                            com.mrboora.plate.data.MyFoods.score(reading.leftover, it.name, it.brand) > 0
+                    }
+                    val draft = if (from != null) YourWayDraft.of(from, dishes).copy(choice = reading.choice)
+                        else YourWayDraft(reading.dish, reading.dish.title, reading.dish.unit, null, reading.choice)
+                    YourWayCard(draft, onAdd = { keeping = draft }, onChange = { changing = draft }, Modifier.padding(top = 4.dp))
+                }
                 if (mine.isNotEmpty()) {
                     item { Eyebrow("Made by you", Modifier.padding(top = 4.dp)) }
                     items(mine, key = { "m" + it.key }) { FoodRow(it, "m" + it.key, { pickedFrom = "m" + it.key; picked = it }, null, ::quickAdd) }
@@ -619,6 +640,16 @@ fun AddFoodScreen(
             pickedFrom = null; picked = found
         }
     }
+    changing?.let { d ->
+        ChangeItSheet(d, searchIngredients, onDismiss = { changing = null }) { done -> changing = null; keeping = done }
+    }
+    keeping?.let { d ->
+        KeepVersionSheet(
+            d, onDismiss = { keeping = null },
+            onKeep = { food -> keeping = null; picked = null; onSaveMix(food, 1f); onBack() },
+            onOnce = { food -> keeping = null; picked = null; onAddOnce(food, 1f); onBack() },
+        )
+    }
     have?.let { (food, req) ->
         val (restaurant, item, details) = req
         ModalBottomSheet(onDismissRequest = { have = null }, containerColor = c.card) {
@@ -698,13 +729,15 @@ private fun Modifier.travels(key: String): Modifier {
 /** A food's page: the tapped row, grown to fill the screen, with the amount and Add. Back shrinks it back. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FoodPage(food: FoodItem, fromRow: String?, onBack: () -> Unit, content: @Composable () -> Unit) {
+private fun FoodPage(food: FoodItem, fromRow: String?, onBack: () -> Unit, onChange: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val c = Plate.colors
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(c.ground).statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("ADD FOOD", style = PosterType.section)
+            Text("ADD FOOD", style = PosterType.section, modifier = Modifier.weight(1f))
+            // Any food can be changed: no mayo, lettuce wrap, extra cheese, add fries.
+            if (onChange != null) TextButton(onChange) { Text("Change it") }
         }
         Column(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth()

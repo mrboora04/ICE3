@@ -524,6 +524,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     searchMine = vm::searchMine,
                     myDishes = myDishes,
                     alreadyHave = vm::alreadyHave,
+                    dishes = vm.dishes,
+                    onAddOnce = { food, n -> vm.addEntry(meal, food, n, remember = false) },
                 )
             }
             composable("edit") {

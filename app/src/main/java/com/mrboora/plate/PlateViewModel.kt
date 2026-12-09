@@ -289,7 +289,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     /** ml of a drink → the grams its per-100 g values need (250 ml milk = 258 g); anything else as is. */
     private fun w(food: FoodItem, amount: Float) = com.mrboora.plate.data.Portions.weight(food, amount)
 
-    fun addEntry(meal: Meal, food: FoodItem, grams: Float) = viewModelScope.launch {
+    /** [remember]: false for a one-off ("Just this once"), so it isn't kept among your foods. */
+    fun addEntry(meal: Meal, food: FoodItem, grams: Float, remember: Boolean = true) = viewModelScope.launch {
         dao.deleteEstimates(_day.value)
         dao.addEntry(
             FoodEntry(
@@ -301,8 +302,11 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
                 micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
             )
         )
-        rememberFood(food)
+        if (remember) rememberFood(food)
     }
+
+    /** Dishes and their parts for "Change it" (assets/dish_parts.txt). */
+    val dishes: List<com.mrboora.plate.data.YourWay.Dish> by lazy { com.mrboora.plate.data.YourWay.load(getApplication()) }
 
     fun deleteEntry(entry: FoodEntry) = viewModelScope.launch { dao.deleteEntry(entry) }
 
