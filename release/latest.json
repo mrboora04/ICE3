@@ -1,11 +1,11 @@
 {
-  "versionCode": 71,
-  "versionName": "2.15.27",
+  "versionCode": 72,
+  "versionName": "2.15.28",
   "notes": [
-    "Missed a day? Skip it or use an estimate (shown as ≈), and you can edit it",
-    "\"Your log vs your scale\" on Progress after 8 weeks of logs and 4 weigh-ins",
-    "Requests match a brand and store; Coke results tidier; \"burger\" finds a chain's sandwiches"
+    "Your own food first: \"Made by you\" on top, any word order, small typos OK",
+    "Nothing found? Build it at home, scan the label, or request it last",
+    "Change any dish your way: \"burger lettuce wrap no mayo\", or tap Change it on any food"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "243b866a5d769f21c34875442d1f9d5f298695f18ad73d26cf23b75008421268"
+  "sha256": "c17245f1ad5bfbc2f673a9a63ee4c616ec4a8203050a8f1b20cab1ffcd773661"
 }
