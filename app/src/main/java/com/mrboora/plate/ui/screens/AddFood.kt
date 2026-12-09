@@ -445,6 +445,8 @@ private fun AddFoodBody(
         },
         containerColor = c.ground,
     ) { pad ->
+        // Read here: the list builder below isn't a composable, so it can't read it itself.
+        val country = LocalCountry.current
         LazyColumn(
             Modifier.fillMaxSize().padding(pad).imePadding(),
             state = listState,
@@ -691,7 +693,7 @@ private fun AddFoodBody(
                 }
                 if (local.isNotEmpty()) {
                     item { Eyebrow("On this phone", Modifier.padding(top = 8.dp)) }
-                    com.mrboora.plate.data.Sources.otherCountryNote(local, LocalCountry.current)?.let { note ->
+                    com.mrboora.plate.data.Sources.otherCountryNote(local, country)?.let { note ->
                         item { PlateCard(padding = 12.dp) { Text(note, style = MaterialTheme.typography.bodySmall, color = c.muted) } }
                     }
                     items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
