@@ -14,7 +14,7 @@ import java.net.URLEncoder
 object OpenFoodFacts {
     private const val WORLD = "https://world.openfoodfacts.org"
     private const val SEARCH = "https://search.openfoodfacts.org"
-    private const val FIELDS = "code,product_name,brands,nutriments,serving_quantity,serving_size,nutrition_data_per,quantity,categories_tags"
+    private const val FIELDS = "code,product_name,brands,nutriments,serving_quantity,serving_size,nutrition_data_per,quantity,categories_tags,countries_tags"
 
     /**
      * Uses the newer search service first; the classic search.pl endpoint is often
@@ -178,6 +178,7 @@ object OpenFoodFacts {
             drink = drink,
             micros = Micro.fromOpenFoodFacts(n),
             origin = "Open Food Facts",
+            countries = Country.fromTags(p.optJSONArray("countries_tags")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()),
         )
         // Checked before the ml conversion below: the label's own numbers must add up.
         val item = raw.copy(quality = NutritionCheck.score(raw, (num("alcohol_100g") ?: 0.0).toFloat()) ?: NutritionCheck.REJECTED)

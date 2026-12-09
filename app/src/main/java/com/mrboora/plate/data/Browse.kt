@@ -44,6 +44,10 @@ data class Chain(val name: String, val items: Int, val canadian: Boolean, val es
 class RestaurantFoods(private val context: Context) {
     @Volatile private var foods: List<Pair<FoodItem, Boolean>>? = null
 
+    /** The person's country ([Country]): its menus come first. Blank or other keeps Plate's old order. */
+    @Volatile var country: String = ""
+        set(value) { if (field != value) { field = value; foods = null; byKey = null } }
+
     private fun read(name: String, parse: (String) -> FoodItem?): List<FoodItem> =
         context.assets.open(name).bufferedReader().useLines { lines -> lines.mapNotNull(parse).toList() }
 
@@ -53,16 +57,15 @@ class RestaurantFoods(private val context: Context) {
             val canada = (if (downloaded.exists()) runCatching {
                 downloaded.bufferedReader().useLines { l -> l.mapNotNull(::parseCanadianLine).toList() }
             }.getOrNull()?.takeIf { it.size >= 1000 } else null) ?: read("canada_restaurants.csv", ::parseCanadianLine)
-            val canadianChains = canada.map { it.brand }.toSet()
-            val us = read("restaurants.csv", ::parseLine).filter { it.brand !in canadianChains }
-            canada.map { it to true } + us.map { it to false }
+            val us = read("restaurants.csv", ::parseLine)
+            pick(canada, us, country)
         }.also { foods = it }
     }
 
-    /** Chains with Canadian menus first, then by number of items. */
+    /** Chains with menus from the person's country first (Canadian when unknown), then by number of items. */
     fun chains(): List<Chain> = load().groupBy { it.first.brand }
         .map { (name, items) -> Chain(name, items.size, items.first().second, items.all { it.first.isEstimate }) }
-        .sortedWith(compareBy({ !it.canadian }, { it.estimated }, { -it.items }, { it.name }))
+        .sortedWith(compareBy({ if (country == Country.US) it.canadian else !it.canadian }, { it.estimated }, { -it.items }, { it.name }))
 
     fun names(): List<String> = load().map { "${it.first.brand} ${it.first.name}" }
 
@@ -73,6 +76,7 @@ class RestaurantFoods(private val context: Context) {
         (byKey ?: load().associate { it.first.key to it.first }.also { byKey = it })[key]
 
     fun menu(chain: String): List<FoodItem> = load().map { it.first }.filter { it.brand == chain }
+        .sortedBy { if (country in Country.WITH_MENUS && country !in it.countries) 1 else 0 }
 
     fun search(query: String, limit: Int = 30): List<FoodItem> {
         val terms = query.lowercase().replace("'", "").split(' ', ',').filter { it.length > 1 }
@@ -89,11 +93,33 @@ class RestaurantFoods(private val context: Context) {
                 Triple(f, exact, loose)
             }
             .filter { (_, _, loose) -> Spelling.enough(loose, terms.size) }
-            .sortedWith(compareByDescending<Triple<FoodItem, Int, Int>> { it.second }.thenByDescending { it.third })
+            // The person's own country's menu first (a Canadian Big Mac for someone in Canada).
+            .sortedWith(
+                compareBy<Triple<FoodItem, Int, Int>> { if (country in Country.WITH_MENUS && country !in it.first.countries) 1 else 0 }
+                    .thenByDescending { it.second }.thenByDescending { it.third }
+            )
             .take(limit).map { it.first }.toList()
     }
 
     companion object {
+        /**
+         * Which rows to use, tagged with their country, and whether each is a Canadian menu.
+         * For CA or US: every row from that country, plus another country's row only when the
+         * person's country has no row for the same chain and item (marked by its country, so the
+         * list can say "US version"). For anything else, Plate's old rule: a chain with a Canadian
+         * menu uses only that, USDA rows fill in the chains without one.
+         */
+        fun pick(canada: List<FoodItem>, us: List<FoodItem>, country: String): List<Pair<FoodItem, Boolean>> {
+            val ca = canada.map { it.copy(countries = setOf(Country.CA)) }
+            val usa = us.map { it.copy(countries = setOf(Country.US)) }
+            fun same(f: FoodItem) = f.brand.lowercase().replace(Regex("[^a-z0-9]"), "") + "|" + f.name.lowercase().replace(Regex("[^a-z0-9]"), "")
+            return when (country) {
+                Country.CA -> { val have = ca.map(::same).toSet(); ca.map { it to true } + usa.filter { same(it) !in have }.map { it to false } }
+                Country.US -> { val have = usa.map(::same).toSet(); usa.map { it to false } + ca.filter { same(it) !in have }.map { it to true } }
+                else -> { val chains = ca.map { it.brand }.toSet(); ca.map { it to true } + usa.filter { it.brand !in chains }.map { it to false } }
+            }
+        }
+
         /** Words a menu may use for the same thing. */
         private val SAME = mapOf("burger" to "sandwich", "burgers" to "sandwich", "sandwich" to "burger", "sandwiches" to "burger")
 
