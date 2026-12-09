@@ -153,7 +153,10 @@ object OpenFoodFacts {
         val cats = p.optJSONArray("categories_tags")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         val packMl = ML.find(p.optString("quantity").lowercase())?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.times(UNIT_ML.getValue(m.groupValues[2])) }
         // A pack in ml alone doesn't make a drink: oil, syrup and ketchup come in bottles too.
-        val drink = p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || (packMl != null && kcal <= 150)
+        // Cola-flavoured mints or gum are candy, whatever their label says (2.15.26 test: Tic Tac
+        // "Coca-Cola Flavored Mints" showed as "1 glass (250 ml)").
+        val candy = CANDY.containsMatchIn("$name $brand".lowercase()) || cats.any { it in CANDY_CATEGORIES }
+        val drink = !candy && (p.optString("nutrition_data_per") == "100ml" || cats.any { it in DRINK_CATEGORIES } || (packMl != null && kcal <= 150))
         val (rawServing, servingAmount) = drinkServing(drink, packMl, p.optString("serving_size"), p.optString("quantity"), cats, serving, p.has("serving_quantity"))
         val servingLabel = servingText(rawServing)
         val unknown = buildString {
@@ -212,6 +215,9 @@ object OpenFoodFacts {
         return if (hasServing && servingSize.isNotBlank()) servingSize to serving else "1 glass (250 ml)" to 250.0
     }
 
+    private val CANDY = Regex("""\b(?:mints|breath mints?|candy|candies|chewing gum|gum|lozenges?|gumm(?:y|ies)|lollipops?|pastilles?|tic tac|jelly beans?)\b""")
+    private val CANDY_CATEGORIES = setOf("en:candies", "en:confectioneries", "en:chewing-gum", "en:sugar-free-chewing-gum", "en:mints")
+
     private val CANNED = setOf("en:sodas", "en:beers", "en:energy-drinks", "en:carbonated-drinks", "en:colas")
 
     private val ML = Regex("""(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l|fl\.? ?oz)\b""")
@@ -236,7 +242,11 @@ object OpenFoodFacts {
     internal fun cleanName(name: String, brand: String): String {
         val key = { s: String -> norm(s).replace(" ", "") }
         val seen = mutableSetOf<String>()
-        val parts = name.split(" - ").map { it.trim() }.filter { it.isNotEmpty() && seen.add(key(it)) }
+        // A hyphen with a space on either side splits parts ("Coca-Cola" stays whole). After the first,
+        // parts that are only a size or a code are dropped: "Coca-Cola Cachere- 1.5L- Klp -22" (2.15.26 test).
+        val parts = name.split(Regex("""\s+-\s*|\s*-\s+""")).map { it.trim() }
+            .filterIndexed { i, p -> i == 0 || Regex("[A-Za-z]{4,}").containsMatchIn(p) }
+            .filter { it.isNotEmpty() && seen.add(key(it)) }
         val kept = parts.filterIndexed { i, p -> i == 0 || key(p) != key(brand) }
         return kept.joinToString(" - ").ifBlank { name.trim() }
     }

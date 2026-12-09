@@ -23,6 +23,14 @@ data class FoodRequest(
     /** The restaurant's words: all of them must match the row's chain (two-letter typos forgiven in longer words). */
     val placeTerms: List<String> get() = Spelling.words(Requests.clean(restaurant))
 
+    /**
+     * The restaurant field split where people name a brand and the store they bought it at
+     * ("verka - Walmart", "Verka from Walmart"): the row's chain only has to match one part.
+     */
+    val placeParts: List<List<String>> get() = Requests.clean(restaurant)
+        .split(Regex("""\s+[-–—/@]\s+|\s*[,;|]\s*|\s+(?:at|from)\s+""", RegexOption.IGNORE_CASE))
+        .map { Spelling.words(it) }.filter { it.isNotEmpty() }
+
     /** The item's words: with 3 or more, one may be missing ("chocolate honey cruller" finds "Chocolate Cruller"). */
     val itemTerms: List<String> get() = Spelling.words(Requests.clean(item))
 

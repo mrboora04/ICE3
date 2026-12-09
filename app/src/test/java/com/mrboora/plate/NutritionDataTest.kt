@@ -253,4 +253,23 @@ class NutritionDataTest {
         assertEquals("cocacola", NutritionCheck.baseName("COCA COLA 50CL"))
         assertEquals("cocacola", NutritionCheck.baseName("Coca-Cola 1 Litro"))
     }
+
+    /** 2.15.26 test (Boora, Dec 8): what was still odd in the "coca cola" online results. */
+    @Test fun cokeLeftoversFrom2_15_26() {
+        // The same bottle listed under "Coca-Cola" and "The Coca-Cola Company" is one row.
+        val bottles = listOf(
+            usda("Coca-Cola Bottle, 1.25 Liters", 39.0, 10.6, 355, "12 fl oz (360 ml)"),
+            usda("Coca-Cola Bottle, 1.75 Liters", 39.0, 10.6, 360, "12 fl oz (360 ml)", brand = "The Coca-Cola Company"),
+        ).mapNotNull { UsdaFoods.parse(it) }
+        assertEquals(1, NutritionCheck.dedupe(bottles).size)
+        assertEquals(NutritionCheck.brandKey("Coca-Cola"), NutritionCheck.brandKey("The Coca-Cola Company"))
+        // Cola-flavoured mints are candy, not a glass of cola.
+        val mints = OpenFoodFacts.parse(hit("Coca-Cola Flavored Mints, Coca-Cola", "Tic Tac", 0.0, 0.0, 0.0, 0.0, qty = "29 ml"))!!
+        assertFalse(mints.drink)
+        assertFalse(mints.servingLabel.contains("glass"))
+        // A size and a code after the name are dropped; real parts stay.
+        assertEquals("Coca-Cola Cachere", OpenFoodFacts.cleanName("Coca-Cola Cachere- 1.5L- Klp -22", "Coca-Cola"))
+        assertEquals("Coca-Cola - Oreo Zero Sugar", OpenFoodFacts.cleanName("Coca-Cola - Oreo Zero Sugar", "Coca Cola"))
+        assertEquals("Chips - Sea salt", OpenFoodFacts.cleanName("Chips - Sea salt", "Lay's"))
+    }
 }

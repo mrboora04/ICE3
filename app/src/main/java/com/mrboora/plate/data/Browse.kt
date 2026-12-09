@@ -77,15 +77,26 @@ class RestaurantFoods(private val context: Context) {
     fun search(query: String, limit: Int = 30): List<FoodItem> {
         val terms = query.lowercase().replace("'", "").split(' ', ',').filter { it.length > 1 }
         if (terms.isEmpty()) return emptyList()
+        // A chain's "sandwich" is what people call a burger (2.15.26 test: "popeyes burger" found
+        // nothing, as Popeyes lists Chicken Sandwiches). The word itself still ranks first.
+        val alt = terms.map { SAME[it] ?: it }
         // Every word first; close matches (all but one word) after them.
         return load().asSequence().map { it.first }
-            .map { f -> f to Spelling.matched("${f.brand} ${f.name}".lowercase().replace("'", ""), terms) }
-            .filter { (_, score) -> Spelling.enough(score, terms.size) }
-            .sortedByDescending { it.second }
+            .map { f ->
+                val hay = "${f.brand} ${f.name}".lowercase().replace("'", "")
+                val exact = Spelling.matched(hay, terms)
+                val loose = terms.indices.count { i -> Spelling.matched(hay, listOf(terms[i])) == 1 || (alt[i] != terms[i] && Spelling.matched(hay, listOf(alt[i])) == 1) }
+                Triple(f, exact, loose)
+            }
+            .filter { (_, _, loose) -> Spelling.enough(loose, terms.size) }
+            .sortedWith(compareByDescending<Triple<FoodItem, Int, Int>> { it.second }.thenByDescending { it.third })
             .take(limit).map { it.first }.toList()
     }
 
     companion object {
+        /** Words a menu may use for the same thing. */
+        private val SAME = mapOf("burger" to "sandwich", "burgers" to "sandwich", "sandwich" to "burger", "sandwiches" to "burger")
+
         /** USDA row: chain,item,kcal100,p100,c100,f100,serving_g,serving_label */
         fun parseLine(line: String): FoodItem? {
             val cols = splitCsv(line)
