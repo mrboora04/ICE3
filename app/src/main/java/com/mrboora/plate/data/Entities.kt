@@ -137,6 +137,9 @@ data class Water(@PrimaryKey val day: Long, val ml: Int)
 
 data class DayTotal(val day: Long, val kcal: Float)
 
+/** A food key ("brand|name") and a count, for [PlateDao.timesLogged]. */
+data class NameCount(val name: String, val n: Int)
+
 /**
  * Any food shown in search results, from any source.
  * Values are per 100 g, or per single item (a burger, a coffee) when [perItem] is true.

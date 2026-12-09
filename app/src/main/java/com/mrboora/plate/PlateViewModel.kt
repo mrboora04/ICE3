@@ -415,6 +415,21 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         return dish.filter { keys.add(it.key) } + saved + chains.filter { keys.add(it.key) } + everyday + canada.filter { keys.add(it.key) }
     }
 
+    /** Your saved and homemade foods matching any of the typed words, for "Made by you" on top. */
+    suspend fun searchMine(query: String): List<FoodItem> = withContext(Dispatchers.Default) {
+        com.mrboora.plate.data.MyFoods.search(query, dao.allSaved()).map(::current)
+    }
+
+    /** One of your own foods that a request is asking for, so you can log yours instead. */
+    suspend fun alreadyHave(restaurant: String, item: String): FoodItem? = withContext(Dispatchers.Default) {
+        com.mrboora.plate.data.MyFoods.alreadyHave(restaurant, item, dao.allSaved())?.let(::current)
+    }
+
+    /** Your homemade dishes, most logged first: chips on the add screen before you type. */
+    val myDishes: StateFlow<List<FoodItem>> = combine(dao.savedFoods(), dao.timesLogged()) { saved, counts ->
+        com.mrboora.plate.data.MyFoods.dishes(saved, counts.associate { it.name to it.n }).map(::current)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query) }
 
     suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching { OpenFoodFacts.barcode(code) }

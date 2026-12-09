@@ -61,6 +61,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -138,6 +139,12 @@ fun AddFoodScreen(
     startQuery: String = "",
     /** Kinds of the same food to choose between (an egg: whole or white), from the food file. */
     foodTypes: suspend (FoodItem) -> List<Pair<String, FoodItem>>? = { null },
+    /** Your saved and homemade foods matching the typed words, any order, small typos OK. */
+    searchMine: suspend (String) -> List<FoodItem> = { emptyList() },
+    /** Your homemade dishes, most logged first, shown as chips before you type. */
+    myDishes: List<FoodItem> = emptyList(),
+    /** One of your own foods a request is asking for, checked before the request goes out. */
+    alreadyHave: suspend (restaurant: String, item: String) -> FoodItem? = { _, _ -> null },
 ) {
     val c = Plate.colors
     val scope = rememberCoroutineScope()
@@ -173,6 +180,10 @@ fun AddFoodScreen(
         )
     }
     var local by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    /** "Made by you": your own matches, shown above everything else. */
+    var mine by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
+    /** A request that looks like one of your own foods: the food, and the request to send anyway. */
+    var have by remember { mutableStateOf<Pair<FoodItem, Triple<String, String, String>>?>(null) }
     var online by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
     var onlineState by remember { mutableStateOf<String?>(null) } // null idle, "loading", or a message
     var picked by remember { mutableStateOf<FoodItem?>(null) }
@@ -241,6 +252,7 @@ fun AddFoodScreen(
     LaunchedEffect(query, browsing) {
         if (browsing) return@LaunchedEffect
         delay(150)
+        mine = if (query.isBlank()) emptyList() else searchMine(query)
         local = searchLocal(query)
         // "peanut butter two spoon": search the food words too, not just the whole sentence.
         val words = com.mrboora.plate.data.MixParser.foodWords(query)
@@ -250,10 +262,12 @@ fun AddFoodScreen(
         } else if (local.size < 3 && words.isNotBlank() && words != query.trim().lowercase()) {
             local = (local + searchLocal(words)).distinctBy { it.key }
         }
+        val mineKeys = mine.map { it.key }.toSet()
+        local = local.filter { it.key !in mineKeys }
         online = emptyList()
         onlineState = null
         // A description of a homemade mix isn't a typo: don't "correct" it.
-        suggestion = if (query.trim().length >= 3 && local.size < 3 && !com.mrboora.plate.data.MixParser.looksLikeMix(query)) didYouMean(query) else null
+        suggestion = if (query.trim().length >= 3 && mine.isEmpty() && local.size < 3 && !com.mrboora.plate.data.MixParser.looksLikeMix(query)) didYouMean(query) else null
     }
 
     /** Logs the usual serving straight away: one item, or the food's serving size in grams. */
@@ -261,6 +275,16 @@ fun AddFoodScreen(
         // Exactly what the row shows: a tablespoon of peanut butter, one roti, 100 g of cake.
         onAdd(food, Portions.usual(food).second)
         onBack()
+    }
+
+    /** "Made at home: build it now": the homemade builder, named from what was typed. */
+    fun buildHomemade(text: String) {
+        scope.launch {
+            val typed = text.trim().lowercase()
+            chipDraft = parseMix(typed)?.takeIf { it.template != null || it.items.isNotEmpty() }
+                ?: parseMix("sabji")?.let { if (typed.isBlank()) it else it.copy(word = typed) }
+            useDraft = true; showShake = true
+        }
     }
 
     fun runOnline() {
@@ -411,6 +435,17 @@ fun AddFoodScreen(
                     items(shown, key = { "s" + it.key }) { FoodRow(it, "s" + it.key, { pickedFrom = "s" + it.key; picked = it }, null, ::quickAdd) }
                 }
             } else if (query.isBlank()) {
+                // Your own dishes first, one tap away, right under the search box.
+                item {
+                    Eyebrow("Your dishes")
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        myDishes.forEach { d ->
+                            AssistChip({ pickedFrom = null; picked = d }, { Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        }
+                        AssistChip({ buildHomemade("") }, { Text("New homemade") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
+                    }
+                }
                 // Sorted by what each thing is: builders that make a dish, restaurants, food groups.
                 item {
                     Eyebrow("Make it yourself")
@@ -463,6 +498,10 @@ fun AddFoodScreen(
                     }
                 }
             } else {
+                if (mine.isNotEmpty()) {
+                    item { Eyebrow("Made by you", Modifier.padding(top = 4.dp)) }
+                    items(mine, key = { "m" + it.key }) { FoodRow(it, "m" + it.key, { pickedFrom = "m" + it.key; picked = it }, null, ::quickAdd) }
+                }
                 // Typed a food with an amount ("peanut butter two spoon", "4 eggs"): add it in one tap.
                 val quick = if (!isMix && com.mrboora.plate.data.MixParser.hasAmount(query)) local.asSequence()
                     .filter { it.brand.isBlank() }
@@ -549,16 +588,22 @@ fun AddFoodScreen(
                     items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
                 }
                 item {
-                    PlateCard(padding = 14.dp) {
-                        Text("Can't find what you're looking for?", style = MaterialTheme.typography.titleSmall)
+                    // Nothing (or not the right thing) found: ask where it's from. Home first, since
+                    // that's the usual answer and it's logged in a minute; a request comes last.
+                    val nothing = mine.isEmpty() && local.isEmpty() && online.isEmpty() && mixDraft == null
+                    PlateCard(padding = 16.dp) {
                         Text(
-                            "Request it and we'll add it to Plate. You'll get a notification when it's in.",
-                            style = MaterialTheme.typography.bodySmall, color = c.muted,
+                            (if (nothing) "Nothing found for this" else "Not what you ate?").uppercase(),
+                            style = PosterType.section,
                         )
-                        Row {
-                            TextButton({ showRequest = true }) { Text("Request it") }
-                            TextButton({ showCreate = true }) { Text("Add it myself") }
-                        }
+                        Text("Where's it from?", style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+                        Button({ buildHomemade(query) }, Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Made at home: build it now") }
+                        Text(
+                            "Opens the homemade builder with \u201c${query.trim()}\u201d filled in. You log it in a minute and it's saved for next time.",
+                            style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 4.dp),
+                        )
+                        FilledTonalButton(::scan, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Has a label: scan or type it") }
+                        TextButton({ showRequest = true }) { Text("From a restaurant or shop? Request it") }
                     }
                 }
             }
@@ -574,10 +619,31 @@ fun AddFoodScreen(
             pickedFrom = null; picked = found
         }
     }
+    have?.let { (food, req) ->
+        val (restaurant, item, details) = req
+        ModalBottomSheet(onDismissRequest = { have = null }, containerColor = c.card) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("YOU ALREADY HAVE THIS", style = PosterType.section)
+                Text(
+                    "You asked for \u201c${item.trim()}\u201d. " +
+                        if (food.source == FoodItem.Source.CUSTOM) "You made one yourself:" else "You've logged this before:",
+                    style = MaterialTheme.typography.bodyMedium, color = c.muted,
+                )
+                FoodRow(food, "h" + food.key, { have = null; pickedFrom = null; picked = food }, null)
+                Button({ have = null; pickedFrom = null; picked = food }, Modifier.fillMaxWidth()) { Text("Log mine") }
+                TextButton({ have = null; onRequest(restaurant, item, details) }, Modifier.fillMaxWidth()) { Text("Send the request anyway") }
+            }
+        }
+    }
     if (showRequest) {
         RequestDialog(query, onDismiss = { showRequest = false }, onBuildShake = { showRequest = false; showShake = true }) { restaurant, item, details ->
             showRequest = false
-            onRequest(restaurant, item, details)
+            scope.launch {
+                // Asking for something you already made? Show yours first; you can still send it.
+                val yours = alreadyHave(restaurant, item)
+                if (yours != null) have = yours to Triple(restaurant, item, details)
+                else onRequest(restaurant, item, details)
+            }
         }
     }
     if (showCreate) {
