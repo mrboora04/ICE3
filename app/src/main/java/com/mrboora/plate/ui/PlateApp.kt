@@ -119,6 +119,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val weights by vm.weights.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val recent by vm.recentFoods.collectAsStateWithLifecycle()
+    val myDishes by vm.myDishes.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     val updateCardHidden by vm.updateCardHidden.collectAsStateWithLifecycle()
     val currentKg = vm.currentWeight.collectAsStateWithLifecycle().value ?: profile.weightKg
@@ -520,6 +521,9 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onSaveMix = { food, count -> vm.saveMix(meal, food, count) },
                     parseMix = vm::parseMix,
                     onRemember = vm::rememberReading,
+                    searchMine = vm::searchMine,
+                    myDishes = myDishes,
+                    alreadyHave = vm::alreadyHave,
                 )
             }
             composable("edit") {

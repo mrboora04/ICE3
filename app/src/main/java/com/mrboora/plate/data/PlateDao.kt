@@ -40,6 +40,16 @@ interface PlateDao {
     )
     suspend fun searchSaved(q: String): List<SavedFood>
 
+    @Query("SELECT * FROM saved_food")
+    suspend fun allSaved(): List<SavedFood>
+
+    @Query("SELECT * FROM saved_food")
+    fun savedFoods(): Flow<List<SavedFood>>
+
+    /** How many times each food (by brand and name) was logged, for "most used first". */
+    @Query("SELECT LOWER(TRIM(brand)) || '|' || LOWER(TRIM(name)) AS name, COUNT(*) AS n FROM food_entry GROUP BY 1")
+    fun timesLogged(): Flow<List<NameCount>>
+
     @Query("SELECT * FROM saved_food ORDER BY lastUsed DESC LIMIT 20")
     fun recentFoods(): Flow<List<SavedFood>>
 
