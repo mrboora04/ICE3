@@ -152,7 +152,7 @@ object OnlineFoods {
         val a = off.await()
         val b = usda.await()
         if (a.isFailure && b.isFailure) throw a.exceptionOrNull()!!
-        Country.firstFor(OpenFoodFacts.rank(NutritionCheck.clean(interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList()))), query), country)
+        Sources.offLast(Country.firstFor(OpenFoodFacts.rank(NutritionCheck.clean(interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList()))), query), country))
     }
 
     /** Alternates the two lists, so each source's best matches come first. */
