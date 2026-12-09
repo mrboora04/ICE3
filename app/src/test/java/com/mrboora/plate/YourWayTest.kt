@@ -77,4 +77,33 @@ class YourWayTest {
         assertTrue(food.perItem && food.isEstimate && food.source == FoodItem.Source.CUSTOM)
         assertEquals("1 burger", food.servingLabel)
     }
+    // 2.15.28 phone test: change words must not break the menu search.
+    private val menu by lazy {
+        java.io.File("src/main/assets/canada_restaurants.csv").readLines()
+            .mapNotNull { com.mrboora.plate.data.RestaurantFoods.parseCanadianLine(it) }
+    }
+    private fun rowFor(q: String): FoodItem? {
+        val r = read(q)
+        val plain = YourWay.withoutChanges(q, dishes)
+        return YourWay.rowFor(r, menu.filter { MyFoods.score(plain, it.name, it.brand) > 0 }, dishes)
+    }
+
+    @Test fun changeWordsAreTakenOutBeforeSearching() {
+        assertEquals("mcdouble", YourWay.withoutChanges("mcdouble no cheese", dishes))
+        assertEquals("big mac", YourWay.withoutChanges("big mac no pickles", dishes))
+        assertEquals("aloo gajar sabji", YourWay.withoutChanges("aloo gajar sabji no onion", dishes))
+    }
+
+    @Test fun menuNamesAreDishesToo() {
+        assertEquals("burger", read("big mac no pickles").dish.id)
+        assertEquals(listOf("No pickles"), read("big mac no pickles").changes)
+        assertEquals("burger", read("mcdouble no cheese").dish.id)
+    }
+
+    @Test fun aChangedMenuItemFindsItsOwnRow() {
+        assertEquals("Big Mac", rowFor("big mac no pickles")?.name)
+        assertTrue(rowFor("mcdouble no cheese")!!.name.contains("McDouble"))
+        assertTrue(rowFor("popeyes chicken sandwich no mayo")!!.brand.contains("Popeyes"))
+        assertNull(rowFor("burger lettuce wrap no mayo"))
+    }
 }
