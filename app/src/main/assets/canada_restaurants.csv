@@ -1103,18 +1103,18 @@ Starbucks,Iced Caffè Mocha (Grande),350,10,38,17,,Grande,https://www.starbucks.
 Starbucks,Mango Dragonfruit Refresher (Grande),90,0,22,0,,Grande,https://www.starbucks.ca/menu/product/2122725/iced/nutrition
 Starbucks,Pink Drink (Grande),140,0,28,3,,Grande,https://www.starbucks.ca/menu/product/2122275/iced/nutrition
 Starbucks,Matcha Latte (Grande),220,11,31,6,,Grande,https://www.starbucks.ca/menu/product/468/hot/nutrition
-Dairy Queen,Backyard Bacon Ranch Burger - Double,770,46,45,46,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Backyard Bacon Ranch Burger - Triple,960,62,46,59,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Bacon Two Cheese Deluxe Burger - Double,710,46,34,43,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Backyard Bacon Ranch Burger - Double,780,46,46,47,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Backyard Bacon Ranch Burger - Triple,980,62,47,61,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Bacon Two Cheese Deluxe Burger - Double,720,46,35,43,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Bacon Two Cheese Deluxe Burger - Triple,900,62,35,57,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,FlameThrower Burger - Double,750,44,32,50,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,FlameThrower Burger - Triple,950,61,33,65,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Hamburger - Double,480,34,31,24,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Hamburger - Triple,630,48,31,35,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Mushroom Cheeseburger - Double,600,39,31,35,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Mushroom Cheeseburger - Triple,780,55,32,49,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Original Cheeseburger - Double,560,39,33,31,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Original Cheeseburger - Triple,760,55,33,45,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,FlameThrower Burger - Double,740,44,33,48,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,FlameThrower Burger - Triple,940,61,34,63,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Hamburger - Double,490,34,32,25,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Hamburger - Triple,650,48,32,36,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Mushroom Cheeseburger - Double,610,39,32,36,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Mushroom Cheeseburger - Triple,800,55,33,50,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Original Cheeseburger - Double,570,39,33,32,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Original Cheeseburger - Triple,780,55,34,47,,1 burger,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chicken Strip Basket - 4 piece,700,32,75,32,,4 piece,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chicken Strip Basket - 6 piece,910,46,91,42,,6 piece,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chicken Strips - 3 piece,320,22,24,15,,3 piece,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
@@ -1125,7 +1125,7 @@ Dairy Queen,Sauced & Tossed Honey BBQ Chicken Strip Basket - 6 pc,1100,47,134,42
 Dairy Queen,Side Salad,20,1,4,0,,1 serving,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Bacon Cheese Dog (5:1),420,23,37,20,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Bacon Cheese Dog (8:1),330,18,30,15,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Cheese Dog (5:1),400,20,37,18,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Cheese Dog (5:1),390,20,37,18,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Cheese Dog (8:1),300,15,30,13,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chili Cheese Dog (5:1),410,21,38,18,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chili Cheese Dog (8:1),310,16,32,13,,1 hot dog,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
@@ -1144,9 +1144,9 @@ Dairy Queen,"Onion Rings, Large",530,9,64,27,,Large,https://www.dairyqueen.com/e
 Dairy Queen,"Onion Rings, Regular",260,4,32,14,,Regular,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,"Poutine, Regular",450,9,59,21,,Regular,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,"Poutine, Large",970,19,129,44,,Large,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Ranch Crispy Chicken Wrap,340,12,30,18,,1 wrap,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Ranch Grilled Chicken Wrap,270,15,22,14,,1 wrap,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Soft Pretzel Sticks with Zesty Queso,340,10,53,10,,1 serving,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Ranch Crispy Chicken Wrap,330,12,29,17,,1 wrap,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Ranch Grilled Chicken Wrap,260,15,22,13,,1 wrap,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Soft Pretzel Sticks with Zesty Queso,360,10,54,10,,1 serving,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Spicy Crispy Chicken Wrap,320,12,29,18,,1 wrap,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Spicy Grilled Chicken Wrap,270,15,22,14,,1 wrap,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Balsamic Vinaigrette,120,0,5,10,,1 serving,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
@@ -1154,8 +1154,8 @@ Dairy Queen,Brown Gravy,40,1,6,1,,1 serving,https://www.dairyqueen.com/en-ca/nut
 Dairy Queen,"Buffalo Dipping Sauce, 4 pc",60,0,10,3,,4 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,"Buffalo Dipping Sauce, 6 pc",120,1,19,5,,6 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Creamy Caesar,140,1,2,14,,1 serving,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,"FlameThrower Dipping Sauce, 4 pc",270,0,2,30,,4 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,"FlameThrower Dipping Sauce, 6 pc",540,1,4,58,,6 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,"FlameThrower Dipping Sauce, 4 pc",210,0.5,3,22,,4 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,"FlameThrower Dipping Sauce, 6 pc",420,1,5,44,,6 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,"Heinz Sweet & Sour Dipping Sauce, 4 pc",45,0,10,0,,4 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,"Heinz Sweet & Sour Dipping Sauce, 6 pc",90,0,20,1,,6 pc,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Honey Mustard Dressing Packet,220,1,12,16,,1 packet,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
@@ -1172,10 +1172,10 @@ Dairy Queen,Chocolate Chip Cookie Dough Blizzard - Mini,410,9,62,16,,Mini,https:
 Dairy Queen,Chocolate Chip Cookie Dough Blizzard - Small,700,14,106,29,,Small,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chocolate Chip Cookie Dough Blizzard - Medium,1020,20,154,42,,Medium,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Chocolate Chip Cookie Dough Blizzard - Large,1360,26,205,56,,Large,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Mint OREO Blizzard - Mini,450,9,63,14,,Mini,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Mint OREO Blizzard - Small,750,14,104,23,,Small,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Mint OREO Blizzard - Medium,1000,16,136,30,,Medium,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
-Dairy Queen,Mint OREO Blizzard - Large,1420,25,195,43,,Large,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Mint OREO Blizzard - Mini,400,9,58,13,,Mini,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Mint OREO Blizzard - Small,710,15,102,22,,Small,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Mint OREO Blizzard - Medium,980,19,140,31,,Medium,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Mint OREO Blizzard - Large,1270,25,182,40,,Large,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Mocha Brownie Mudslide Blizzard - Mini,370,9,55,15,,Mini,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Mocha Brownie Mudslide Blizzard - Small,650,15,97,27,,Small,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Mocha Brownie Mudslide Blizzard - Medium,890,21,133,38,,Medium,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
@@ -1351,6 +1351,7 @@ Dairy Queen,Strawberry Julius - Large,450,1,113,0,,Large,https://www.dairyqueen.
 Dairy Queen,Strawberry Julius - Simple Syrup - Small,300,0,80,0,,Small,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Strawberry Julius - Simple Syrup - Medium,400,1,105,0,,Medium,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Dairy Queen,Strawberry Julius - Simple Syrup - Large,600,1,160,0,,Large,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
+Dairy Queen,Original Cheeseburger - Single,370,22,33,17,,1 sandwich,https://www.dairyqueen.com/en-ca/nutrition/food-treats/
 Burger King,Pretzel Bacon Burger,990,45,68,58,,1 sandwich,https://www.burgerking.ca/menu/picker/bc39a577-ce9a-4106-bc0c-d6b85fff4455
 Burger King,Whopper,710,33,50,43,,1 sandwich,https://www.burgerking.ca/menu/picker/eae5da38-28fb-4681-bcde-43abf07260eb
 Burger King,Whopper with Cheese,790,37,51,50,,1 sandwich,https://www.burgerking.ca/menu/picker/5ec6fbbe-2dbe-4cf7-abf8-a3278d036721
