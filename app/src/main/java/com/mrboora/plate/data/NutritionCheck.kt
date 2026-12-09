@@ -144,13 +144,20 @@ object NutritionCheck {
     private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
 
     /**
+     * A brand without "The" and "Company", "Inc." and the like: "The Coca-Cola Company" and
+     * "Coca-Cola" are one maker (2.15.26 test: the 1.25 L and 1.75 L bottles stayed two rows).
+     */
+    internal fun brandKey(brand: String) =
+        norm(brand.lowercase().replace(Regex("""\b(?:the|company|co|inc|ltd|llc|corp|corporation)\b"""), " "))
+
+    /**
      * One row per product (name without its size, see [baseName]), brand and calories (to 5 kcal
      * per 100): the best scored, at the place of the first one (which the service ranked highest).
      * A regular and a zero cola with the same name and brand both stay; their calories differ.
      */
     fun dedupe(items: List<FoodItem>): List<FoodItem> {
         val groups = LinkedHashMap<Any, MutableList<FoodItem>>()
-        items.forEach { groups.getOrPut(Triple(baseName(it.name), norm(it.brand), Math.round(it.kcal100 / 5f))) { mutableListOf() }.add(it) }
+        items.forEach { groups.getOrPut(Triple(baseName(it.name), brandKey(it.brand), Math.round(it.kcal100 / 5f))) { mutableListOf() }.add(it) }
         return groups.values.map { g -> g.maxBy { it.quality } }
     }
 }
