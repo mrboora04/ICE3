@@ -1,11 +1,11 @@
 {
-  "versionCode": 70,
-  "versionName": "2.15.26",
+  "versionCode": 71,
+  "versionName": "2.15.27",
   "notes": [
-    "Coca-Cola online: Coke first, one row per product, tidier servings",
-    "Requests match more easily, can be deleted, and Check now tells you if it's still waiting",
-    "Vitamins and minerals are saved with what you log"
+    "Missed a day? Skip it or use an estimate (shown as ≈), and you can edit it",
+    "\"Your log vs your scale\" on Progress after 8 weeks of logs and 4 weigh-ins",
+    "Requests match a brand and store; Coke results tidier; \"burger\" finds a chain's sandwiches"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "e88d7cf0cfac40dd8811f8770a4c8cb7139ca5e29a52a0b52c0d7e1cb2b8eb1e"
+  "sha256": "243b866a5d769f21c34875442d1f9d5f298695f18ad73d26cf23b75008421268"
 }
