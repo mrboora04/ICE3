@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
  * Bodies differ: digestion (whole nuts and fibre give fewer calories than their labels),
  * metabolism, everyday movement, and logging habits (portions, oil, forgotten snacks). We can't
  * measure those one by one, but together they show up in one place: the scale moves differently
- * from what the log predicts. Over up to 8 weeks:
+ * from what the log predicts. Over 8 weeks or more:
  *
  *   real burn per day = average logged kcal − (weight change × 7,700 kcal per kg ÷ days)
  *
@@ -21,11 +21,11 @@ import kotlin.math.roundToInt
  * "adaptive TDEE"); here it is offline, from data Plate already has.
  *
  * Guards against wrong answers:
- * - needs [MIN_LOGGED_DAYS] fully logged days and [MIN_WEIGH_INS] weigh-ins at least
+ * - needs [MIN_WEEKS] weeks of logs, most days fully logged, and [MIN_WEIGH_INS] weigh-ins at least
  *   [MIN_WEIGH_IN_GAP] days apart (weekly or every 2 weeks; people don't weigh in twice a week);
  *   half-logged days (under half of resting energy) and estimated days are left out (an
  *   estimate is made from the log itself, so counting it would be circular);
- * - most days in the span must be logged ([MIN_COVERAGE]), or the average misses unlogged days;
+ * - most days since the first log must be fully logged ([MIN_COVERAGE]), or the average misses unlogged days;
  * - weight comes from a straight-line fit through every weigh-in, not first vs last, so one
  *   salty dinner or a water swing doesn't move it much;
  * - log and scale only "differ" when the gap is over [MIN_GAP_KCAL] a day: even with good data
@@ -35,10 +35,12 @@ import kotlin.math.roundToInt
  *   means food is missing from the log, so it is reported as [Outcome.LOG_GAP], never used.
  */
 object BodyCheck {
-    const val WINDOW_DAYS = 56
+    /** How far back the check reads (12 weeks); it needs [MIN_WEEKS] of them logged. */
+    const val WINDOW_DAYS = 84
+    /** Weeks of logs needed before comparing (UI/UX mockup, Dec 8: "8 weeks of logs"). */
+    const val MIN_WEEKS = 8
     /** Weigh-ins closer than this count once: a week apart, or two. */
     const val MIN_WEIGH_IN_GAP = 6
-    const val MIN_LOGGED_DAYS = 14
     const val MIN_WEIGH_INS = 4
     const val MIN_COVERAGE = 0.7f
     const val MIN_FACTOR = 0.8f
@@ -71,11 +73,25 @@ object BodyCheck {
         val intake: Float? = null,
         /** Scale trend, kg per week. */
         val kgPerWeek: Float? = null,
-        /** For [Outcome.NOT_YET]: what is still needed, e.g. "5 more logged days", "2 more weigh-ins". */
+        /** For [Outcome.NOT_YET]: what is still needed, e.g. "3 more weeks of logs". */
         val needs: List<String> = emptyList(),
+        /** Whole weeks since the first fully logged day in the window. */
+        val weeks: Int = 0,
+        /** At least [MIN_COVERAGE] of the days since then are fully logged. */
+        val mostDaysLogged: Boolean = false,
+        val weeksNeeded: Int = 0,
+        val weighInsNeeded: Int = 0,
+        /** For [Outcome.NOT_YET]: the first day the check could run, if logging keeps up. */
+        val earliest: Long? = null,
+        /** Weight change the log predicts over the [weeks] (intake − formula burn), kg. */
+        val expectedKg: Float? = null,
+        /** Weight change the scale's trend shows over the same time, kg. */
+        val scaleKg: Float? = null,
     ) {
         /** "8% under" / "5% over" the formula, for [Outcome.DIFFERS]. */
         val percent: Int get() = ((factor - 1f) * 100f).roundToInt()
+        /** Real burn − formula burn, kcal a day (negative: burns less). */
+        val gapKcal: Float? get() = if (realBurn != null && formulaBurn != null) realBurn - formulaBurn else null
         /** The factor to apply to burn: the measured one when believable and different, else 1. */
         val usable: Float get() = if (outcome == Outcome.DIFFERS) factor else 1f
     }
@@ -107,28 +123,28 @@ object BodyCheck {
         val minKcal = Forecast.halfLoggedBelow(p, avgKg)
         // Finished days only (today isn't over), not half-logged ones, and never estimated ones.
         val logged = history.filter { it.day in from until today && it.kcal >= minKcal && !it.estimated }
-        val span = if (recentWeights.size >= 2) (recentWeights.last().day - recentWeights.first().day).toInt() else 0
+        val first = logged.minOfOrNull { it.day }
+        val spanDays = if (first == null) 0 else (today - first).toInt()
+        val weeks = spanDays / 7
+        val mostDays = spanDays > 0 && logged.size >= MIN_COVERAGE * spanDays
         val weighIns = spaced(recentWeights).size
+        val weeksNeeded = (MIN_WEEKS - weeks).coerceAtLeast(0)
+        val weighInsNeeded = (MIN_WEIGH_INS - weighIns).coerceAtLeast(0)
+        val waiting = Result(
+            Outcome.NOT_YET, loggedDays = logged.size, weighIns = weighIns, weeks = weeks, mostDaysLogged = mostDays,
+            weeksNeeded = weeksNeeded, weighInsNeeded = weighInsNeeded,
+            earliest = today + maxOf(weeksNeeded * 7, weighInsNeeded * MIN_WEIGH_IN_GAP),
+        )
 
         val needs = buildList {
-            if (logged.size < MIN_LOGGED_DAYS) add("${MIN_LOGGED_DAYS - logged.size} more fully logged days")
-            if (weighIns < MIN_WEIGH_INS) add("${MIN_WEIGH_INS - weighIns} more weigh-ins, a week or two apart")
+            if (weeksNeeded > 0) add("$weeksNeeded more weeks of logs")
+            if (!mostDays) add("most days fully logged")
+            if (weighInsNeeded > 0) add("$weighInsNeeded more weigh-ins, at least $MIN_WEIGH_IN_GAP days apart ($weighIns of $MIN_WEIGH_INS)")
         }
-        if (needs.isNotEmpty()) return Result(Outcome.NOT_YET, loggedDays = logged.size, weighIns = weighIns, needs = needs)
+        if (needs.isNotEmpty()) return waiting.copy(needs = needs)
 
-        // Most days between the first and last weigh-in must be logged, or unlogged eating hides.
-        val inSpan = logged.count { it.day in recentWeights.first().day..recentWeights.last().day }
-        if (inSpan < MIN_COVERAGE * span) {
-            val more = (MIN_COVERAGE * span).toInt() + 1 - inSpan
-            return Result(
-                Outcome.NOT_YET, loggedDays = logged.size, weighIns = weighIns,
-                needs = listOf("$more more logged days between weigh-ins"),
-            )
-        }
-
-        val trend = Forecast.scaleTrend(recentWeights, today, window + 1) ?: return Result(
-            Outcome.NOT_YET, loggedDays = logged.size, weighIns = weighIns, needs = listOf("weigh-ins at least a week apart"),
-        )
+        val trend = Forecast.scaleTrend(recentWeights, today, window + 1)
+            ?: return waiting.copy(needs = listOf("weigh-ins at least a week apart"))
         val intake = logged.map { it.kcal }.average().toFloat()
         val workouts = logged.sumOf { workoutsByDay[it.day] ?: 0 }.toFloat() / logged.size
         val realBurn = intake - trend * Forecast.KCAL_PER_KG / 7f
@@ -138,6 +154,8 @@ object BodyCheck {
         val base = Result(
             Outcome.WITHIN_ERROR, realBurn = realBurn, formulaBurn = formulaBurn, factor = factor,
             loggedDays = logged.size, weighIns = weighIns, intake = intake, kgPerWeek = trend,
+            weeks = weeks, mostDaysLogged = true,
+            expectedKg = (intake - formulaBurn) * spanDays / Forecast.KCAL_PER_KG, scaleKg = trend * spanDays / 7f,
         )
         return when {
             factor < MIN_FACTOR || factor > MAX_FACTOR -> base.copy(outcome = Outcome.LOG_GAP)

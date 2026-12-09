@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +108,8 @@ fun TodayScreen(
     /** The bottles, glasses and cups this person drinks from. */
     waterContainers: List<com.mrboora.plate.data.WaterContainers.Container> = com.mrboora.plate.data.WaterContainers.defaults,
     onSaveContainers: (List<com.mrboora.plate.data.WaterContainers.Container>) -> Unit = {},
+    /** "Edit number" on an estimated day ([com.mrboora.plate.data.MissedDays]). */
+    onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
 ) {
     val c = Plate.colors
     val eaten = entries.sumOf { it.kcal.toDouble() }.toFloat()
@@ -142,11 +145,11 @@ fun TodayScreen(
                 Text(profile.name.uppercase(), style = PosterType.hero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        item { Hero(eaten, targets, entries, Modifier.padding(horizontal = 16.dp)) }
+        item { Hero(eaten, targets, entries, Modifier.padding(horizontal = 16.dp), estimated = entries.any { it.unit == com.mrboora.plate.data.MissedDays.UNIT }) }
         item { WaterCard(waterMl, profile.waterGoalMl, onWater, waterContainers, onSaveContainers, Modifier.padding(horizontal = 16.dp)) }
         item(key = "selfie") { selfie() }
         item(key = "meals") {
-            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp))
+            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate)
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
@@ -159,7 +162,7 @@ private fun greeting(): String = when (LocalTime.now().hour) {
 }
 
 @Composable
-private fun Hero(eaten: Float, t: Targets, entries: List<FoodEntry>, modifier: Modifier) {
+private fun Hero(eaten: Float, t: Targets, entries: List<FoodEntry>, modifier: Modifier, estimated: Boolean = false) {
     val c = Plate.colors
     val left = t.kcal - eaten.roundToInt()
     val over = left < 0
@@ -186,7 +189,7 @@ private fun Hero(eaten: Float, t: Targets, entries: List<FoodEntry>, modifier: M
                     }
                     Spacer(Modifier.width(18.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Stat("Eaten", "%,d".format(eaten.roundToInt()))
+                        Stat("Eaten", (if (estimated) "≈ " else "") + "%,d".format(eaten.roundToInt()))
                         Stat("Goal", "%,d".format(t.kcal))
                     }
                 }
@@ -347,10 +350,14 @@ private fun MealsCard(
     onAddPortion: (FoodEntry) -> Unit,
     onSetAmount: (FoodEntry, Float) -> Unit,
     modifier: Modifier,
+    onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
 ) {
     val c = Plate.colors
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
-    editing?.let { e -> AmountDialog(e, onDismiss = { editing = null }) { onSetAmount(e, it); editing = null } }
+    editing?.let { e ->
+        if (e.unit == com.mrboora.plate.data.MissedDays.UNIT) EstimateDialog(e, onDismiss = { editing = null }) { onSetEstimate(e, it); editing = null }
+        else AmountDialog(e, onDismiss = { editing = null }) { onSetAmount(e, it); editing = null }
+    }
     PlateCard(modifier.animateContentSize(), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -364,7 +371,9 @@ private fun MealsCard(
         }
         items.forEachIndexed { i, e ->
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = c.line)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (e.unit == com.mrboora.plate.data.MissedDays.UNIT) {
+                EstimateRow(e, onEdit = { editing = e }, onLogReal = onAdd)
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 IndexLabel(i + 1, Modifier.padding(start = 4.dp, end = 10.dp).widthIn(min = 20.dp))
                 Column(Modifier.weight(1f).clickable { editing = e }) {
                     MenuLine(e.name, "${e.kcal.roundToInt()}", numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp))
@@ -385,6 +394,66 @@ private fun MealsCard(
             }
         }
     }
+}
+
+/** A dashed outline: an estimate, never passed off as a real log. */
+internal fun Modifier.dashedBorder(color: Color, radius: androidx.compose.ui.unit.Dp) = this.drawBehind {
+    val r = radius.toPx()
+    drawRoundRect(
+        color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+        ),
+    )
+}
+
+/** An estimated day's one entry (mockup "An estimated day"): marked ≈ and dashed, editable, replaced by real food. */
+@Composable
+private fun EstimateRow(e: FoodEntry, onEdit: () -> Unit, onLogReal: () -> Unit) {
+    val c = Plate.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().dashedBorder(c.muted.copy(alpha = 0.6f), 14.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("≈", style = MaterialTheme.typography.titleLarge, color = c.muted, modifier = Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.name, style = MaterialTheme.typography.titleSmall)
+                Text("Not real food: counts in your forecast only", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            }
+            Text("%,d".format(e.kcal.roundToInt()), style = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(
+                onEdit, Modifier.weight(1f).height(42.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = c.track, contentColor = c.ink),
+            ) { Text("Edit number") }
+            androidx.compose.material3.Button(
+                onLogReal, Modifier.weight(1f).height(42.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+            ) { Text("+ Log real food") }
+        }
+        Text("Logging real food for this day replaces the estimate.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+}
+
+/** "Edit number": the estimated day's kcal. */
+@Composable
+private fun EstimateDialog(entry: FoodEntry, onDismiss: () -> Unit, onSave: (Float) -> Unit) {
+    var text by remember { mutableStateOf(entry.kcal.roundToInt().toString()) }
+    val kcal = text.toNumber()?.takeIf { it in 0f..10_000f }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entry.name) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                text, { text = it }, singleLine = true, label = { Text("kcal") }, isError = kcal == null,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
+        },
+        confirmButton = { TextButton({ kcal?.let(onSave) }, enabled = kcal != null) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Exact amount for a logged food, with − and + one portion. */

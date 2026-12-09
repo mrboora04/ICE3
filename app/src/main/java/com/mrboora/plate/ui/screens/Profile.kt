@@ -108,6 +108,9 @@ fun ProfileScreen(
     onLogRequest: (com.mrboora.plate.data.FoodRequest, com.mrboora.plate.data.FoodItem) -> Unit = { _, _ -> },
     onCheckRequests: suspend () -> Unit = {},
     onDeleteRequest: (Long) -> Unit = {},
+    /** Daily-burn adjustment applied from "your log vs your scale" (1 = none), and its undo. */
+    burnFactor: Float = 1f,
+    onUndoBurn: () -> Unit = {},
 ) {
     val c = Plate.colors
     val u = LocalUnits.current
@@ -184,7 +187,14 @@ fun ProfileScreen(
                 Eyebrow("How your target is set")
                 Spacer(Modifier.height(8.dp))
                 Line("Resting energy (Mifflin-St Jeor)", "%,d kcal".format(targets.bmr))
-                Line("× ${profile.activity.label.lowercase()}", "%,d kcal".format(targets.tdee))
+                if (burnFactor == 1f) {
+                    Line("× ${profile.activity.label.lowercase()}", "%,d kcal".format(targets.tdee))
+                } else {
+                    // Applied by the person from "your log vs your scale"; undo goes back to the formula.
+                    Line("× ${profile.activity.label.lowercase()}", "%,d kcal".format((targets.tdee / burnFactor).roundToInt()))
+                    Line("Your log vs your scale (${com.mrboora.plate.data.BurnFactor.percentText(burnFactor)})", "%,d kcal".format(targets.tdee))
+                    TextButton(onUndoBurn, contentPadding = PaddingValues(0.dp)) { Text("Undo, use Plate's formula") }
+                }
                 val adj = targets.kcal - targets.tdee
                 Line(
                     if (profile.goal == Goal.MAINTAIN) "No adjustment" else "${profile.goal.label} ${num2(u.weightRaw(profile.paceKgPerWeek))} ${u.weight.label} / week",

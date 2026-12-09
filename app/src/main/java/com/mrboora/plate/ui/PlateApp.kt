@@ -132,6 +132,11 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val selfieDays by vm.selfieDays.collectAsStateWithLifecycle()
     val selfieVersion by vm.selfieVersion.collectAsStateWithLifecycle()
     val selfiesShown by vm.selfiesUnlocked.collectAsStateWithLifecycle()
+    val bodyCheck by vm.bodyCheck.collectAsStateWithLifecycle()
+    val burnFactor by vm.burnFactor.collectAsStateWithLifecycle()
+    val skippedDays by vm.skippedDays.collectAsStateWithLifecycle()
+    // The missed-days sheet shows once per app open; "Decide later" hides it until next time.
+    var missedLater by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     // What to do once the person has answered (allowed or not), for a switch that needs notifications.
@@ -374,6 +379,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onUpdateTap = { update?.let { vm.showUpdate(); com.mrboora.plate.data.AppUpdates.oneTap(context, it) } },
                     waterContainers = waterContainers,
                     onSaveContainers = vm::saveWaterContainers,
+                    onSetEstimate = vm::setEstimateKcal,
                     selfie = {
                         val has = day in selfieDays
                         // Past days only show a card when there's a photo, to keep old diaries tidy.
@@ -393,6 +399,18 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                         }
                     },
                 )
+                // Unlogged days in the last week (mockup "Missed a day?"): asked once, on today's page.
+                val today0 = PlateViewModel.today()
+                val missed = remember(history, skippedDays) { com.mrboora.plate.data.MissedDays.missed(history, today0, skippedDays) }
+                if (!missedLater && day == today0 && missed.isNotEmpty()) {
+                    com.mrboora.plate.ui.screens.MissedDaysSheet(
+                        missed, history, com.mrboora.plate.data.Forecast.halfLoggedBelow(profile, currentKg),
+                        onSkip = vm::skipDay,
+                        onUse = { d, e -> vm.useEstimate(d, e) },
+                        onLogNow = { d -> missedLater = true; vm.showDay(d) },
+                        onLater = { missedLater = true },
+                    )
+                }
             }
             composable(Tab.PROGRESS.route) {
                 // The weight dialog opens once from the shortcut, then the flag is cleared.
@@ -408,6 +426,15 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                             onCompare = { if (selfiesShown) comparing = true else { compareAfterUnlock = true; revealSelfies() } },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
+                    },
+                    logScale = { addWeight ->
+                        bodyCheck?.let { r ->
+                            com.mrboora.plate.ui.screens.LogScaleCard(
+                                r, profile, currentKg, burnFactor, PlateViewModel.today(),
+                                onApply = vm::applyBurnFactor, onAddWeight = addWeight,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
                     },
                     onOpenDay = { d ->
                         vm.showDay(d)
@@ -425,6 +452,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onReset = vm::resetAll,
                     onUnits = vm::setUnits,
                     requests = requests, requestFood = vm::requestFood, onLogRequest = { r, f -> vm.logRequest(r, f) }, onCheckRequests = { vm.checkRequests() }, onDeleteRequest = vm::deleteRequest,
+                    burnFactor = burnFactor, onUndoBurn = vm::clearBurnFactor,
                     onCleanInstallers = {
                         runCatching { pickInstallers.launch(arrayOf("application/vnd.android.package-archive")) }
                             .onFailure { scope.launch { snackbar.showSnackbar("No file manager found to pick the files.") } }

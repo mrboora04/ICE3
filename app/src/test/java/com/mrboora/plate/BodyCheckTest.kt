@@ -23,10 +23,10 @@ class BodyCheckTest {
 
     private fun day(d: Long, kcal: Float) = DaySummary(d, kcal, 0f, 0f, 0f, 0, null, emptyList(), DayStatus.ON_TARGET)
 
-    /** 28 days eating [kcal] a day, weighing in twice a week, losing [kgPerWeek]. */
+    /** 9 weeks eating [kcal] a day, weighing in once a week, losing [kgPerWeek]. */
     private fun weeks(kcal: Float, kgPerWeek: Float, skipEvery: Int = 0): Pair<List<DaySummary>, List<WeightEntry>> {
-        val days = (1..28).map { today - it }.filter { skipEvery == 0 || (today - it) % skipEvery != 0L }.map { day(it, kcal) }
-        val weights = (0..28 step 4).map { back -> WeightEntry(today - back, 85f + kgPerWeek * (28 - back) / 7f) }
+        val days = (1..63).map { today - it }.filter { skipEvery == 0 || (today - it) % skipEvery != 0L }.map { day(it, kcal) }
+        val weights = (0..63 step 7).map { back -> WeightEntry(today - back, 85f + kgPerWeek * (63 - back) / 7f) }
         return days to weights
     }
 
@@ -80,7 +80,9 @@ class BodyCheckTest {
             p, (1..10).map { day(today - it, life) }, listOf(WeightEntry(today - 10, 85f), WeightEntry(today, 84.8f)), emptyMap(), today,
         )
         assertEquals(BodyCheck.Outcome.NOT_YET, r.outcome)
-        assertEquals(listOf("4 more fully logged days", "2 more weigh-ins, a week or two apart"), r.needs)
+        assertEquals(listOf("7 more weeks of logs", "2 more weigh-ins, at least 6 days apart (2 of 4)"), r.needs)
+        assertEquals(7, r.weeksNeeded)
+        assertEquals(today + 49, r.earliest)
         // Half-logged days (a banana) don't count.
         val (days, w) = weeks(life - 550f, -0.5f)
         val halfLogged = days.map { if (it.day % 2 == 0L) it.copy(kcal = 150f) else it }
@@ -97,6 +99,11 @@ class BodyCheckTest {
     @Test fun weighInsCountOnlyAWeekApartAndEstimatesNeverCount() {
         val life = Forecast.dailyLife(p, 84f)
         val (days, _) = weeks(life - 550f, -0.2f)
+        // The log predicts and the scale shows a change over the same weeks.
+        val r0 = BodyCheck.check(p, days, weeks(life - 550f, -0.2f).second, emptyMap(), today)
+        assertEquals(9, r0.weeks)
+        assertEquals(-0.2f * 9f, r0.scaleKg!!, 0.05f)
+        assertTrue(r0.expectedKg!! < r0.scaleKg!!)
         // Twice a week for two weeks: 5 weigh-ins, but only 3 a week or more apart.
         val twiceAWeek = listOf(14L, 11L, 7L, 4L, 0L).map { WeightEntry(today - it, 85f) }
         assertEquals(3, BodyCheck.spaced(twiceAWeek).size)
@@ -109,5 +116,14 @@ class BodyCheckTest {
         val r = BodyCheck.check(p, estimated, weeks(life - 550f, -0.2f).second, emptyMap(), today)
         assertEquals(BodyCheck.Outcome.NOT_YET, r.outcome)
         assertEquals(0, r.loggedDays)
+    }
+
+    @Test fun mostDaysMustBeLogged() {
+        val life = Forecast.dailyLife(p, 84f)
+        // Only every other day logged over 9 weeks: not "most days".
+        val (days, w) = weeks(life - 550f, -0.5f, skipEvery = 2)
+        val r = BodyCheck.check(p, days, w, emptyMap(), today)
+        assertEquals(BodyCheck.Outcome.NOT_YET, r.outcome)
+        assertEquals(listOf("most days fully logged"), r.needs)
     }
 }
