@@ -46,6 +46,15 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     private val canadian = CanadianFoods(app)
     private val restaurants = RestaurantFoods(app)
 
+    /** The person's country for food results, from the phone at first ([com.mrboora.plate.data.Country]). */
+    private val _country = MutableStateFlow(com.mrboora.plate.data.Country.get(app).also { restaurants.country = it })
+    val country: StateFlow<String> = _country
+    fun setCountry(code: String) {
+        com.mrboora.plate.data.Country.set(getApplication(), code)
+        _country.value = com.mrboora.plate.data.Country.get(getApplication())
+        restaurants.country = _country.value
+    }
+
     /** A newer Plate release, if there is one. Checked when the app opens. */
     private val _update = MutableStateFlow<com.mrboora.plate.data.UpdateInfo?>(null)
     val update: StateFlow<com.mrboora.plate.data.UpdateInfo?> = _update
@@ -434,7 +443,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         com.mrboora.plate.data.MyFoods.dishes(saved, counts.associate { it.name to it.n }).map(::current)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query) }
+    suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query, _country.value) }
 
     suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching { OpenFoodFacts.barcode(code) }
 

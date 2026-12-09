@@ -149,6 +149,50 @@ fun AddFoodScreen(
     dishes: List<com.mrboora.plate.data.YourWay.Dish> = emptyList(),
     /** Logs without keeping it among your foods ("Just this once"). */
     onAddOnce: (FoodItem, Float) -> Unit = onAdd,
+    /** The person's country: a row from another country's menu says so ("US version"). */
+    country: String = "",
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalCountry provides country) {
+    AddFoodBody(
+        meal, dayText, recent, searchLocal, searchOnline, lookupBarcode, restaurantChains, restaurantMenu, shelfFoods, didYouMean,
+        onRequest, onCreate, onForget, onAdd, onBack, mixIngredients, searchIngredients, onSaveMix, parseMix, onRemember, startQuery,
+        foodTypes, searchMine, myDishes, alreadyHave, dishes, onAddOnce,
+    )
+    }
+}
+
+private val LocalCountry = androidx.compose.runtime.staticCompositionLocalOf { "" }
+
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddFoodBody(
+    meal: Meal,
+    dayText: String,
+    recent: List<FoodItem>,
+    searchLocal: suspend (String) -> List<FoodItem>,
+    searchOnline: suspend (String) -> Result<List<FoodItem>>,
+    lookupBarcode: suspend (String) -> Result<FoodItem?>,
+    restaurantChains: suspend () -> List<Chain>,
+    restaurantMenu: suspend (String) -> List<FoodItem>,
+    shelfFoods: suspend (Set<String>) -> List<FoodItem>,
+    didYouMean: suspend (String) -> String?,
+    onRequest: (restaurant: String, item: String, details: String) -> Unit,
+    onCreate: (FoodItem) -> Unit,
+    onForget: (FoodItem) -> Unit,
+    onAdd: (FoodItem, Float) -> Unit,
+    onBack: () -> Unit,
+    mixIngredients: suspend () -> Map<String, FoodItem>,
+    searchIngredients: suspend (String) -> List<FoodItem>,
+    onSaveMix: (FoodItem, Float) -> Unit,
+    parseMix: suspend (String) -> com.mrboora.plate.data.MixParser.Draft?,
+    onRemember: (word: String, label: String?) -> Unit,
+    startQuery: String,
+    foodTypes: suspend (FoodItem) -> List<Pair<String, FoodItem>>?,
+    searchMine: suspend (String) -> List<FoodItem>,
+    myDishes: List<FoodItem>,
+    alreadyHave: suspend (restaurant: String, item: String) -> FoodItem?,
+    dishes: List<com.mrboora.plate.data.YourWay.Dish>,
+    onAddOnce: (FoodItem, Float) -> Unit,
 ) {
     val c = Plate.colors
     val scope = rememberCoroutineScope()
@@ -767,6 +811,7 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
                     if (food.brand.isNotBlank()) add(food.brand)
                     if (food.isEstimate) add("estimate")
                     if (food.source == FoodItem.Source.CUSTOM) add("your food")
+                    com.mrboora.plate.data.Country.versionLabel(food, LocalCountry.current)?.let(::add)
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

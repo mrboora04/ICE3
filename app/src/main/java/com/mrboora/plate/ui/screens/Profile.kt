@@ -111,6 +111,9 @@ fun ProfileScreen(
     /** Daily-burn adjustment applied from "your log vs your scale" (1 = none), and its undo. */
     burnFactor: Float = 1f,
     onUndoBurn: () -> Unit = {},
+    /** Country for restaurant and packaged-food results ([com.mrboora.plate.data.Country]), and its change. */
+    country: String = "",
+    onCountry: (String) -> Unit = {},
 ) {
     val c = Plate.colors
     val u = LocalUnits.current
@@ -222,6 +225,7 @@ fun ProfileScreen(
         }
 
         item { UnitsCard(u, onUnits, Modifier.padding(horizontal = 16.dp)) }
+        item { CountryCard(country, onCountry, Modifier.padding(horizontal = 16.dp)) }
 
         item { extra() }
 
@@ -288,6 +292,22 @@ fun UnitsCard(u: Units.Prefs, onUnits: (Units.Prefs) -> Unit, modifier: Modifier
         UnitRow("Body weight", Units.Weight.entries, u.weight, { it.label }) { onUnits(u.copy(weight = it)) }
         UnitRow("Height", Units.Height.entries, u.height, { it.label }) { onUnits(u.copy(height = it)) }
         UnitRow("Drinks", Units.Volume.entries, u.volume, { it.label }) { onUnits(u.copy(volume = it)) }
+    }
+}
+
+/** Where food results come from first: Canadian or US menus and products. Read from the phone at first. */
+@Composable
+fun CountryCard(country: String, onCountry: (String) -> Unit, modifier: Modifier = Modifier) {
+    PlateCard(modifier) {
+        Eyebrow("Country")
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Restaurant menus and packaged foods from here come first. Set from your phone; nothing leaves it.",
+            style = MaterialTheme.typography.bodySmall, color = Plate.colors.muted,
+        )
+        val other = "--"
+        val chosen = if (country in com.mrboora.plate.data.Country.WITH_MENUS) country else other
+        UnitRow("Food results", com.mrboora.plate.data.Country.WITH_MENUS + other, chosen, { if (it == other) "Other" else it }) { onCountry(it) }
     }
 }
 

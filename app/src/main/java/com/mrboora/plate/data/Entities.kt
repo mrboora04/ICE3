@@ -167,6 +167,8 @@ data class FoodItem(
     val quality: Int = -1,
     /** Where an online listing came from ("Open Food Facts", "USDA"). */
     val origin: String = "",
+    /** Countries it's sold in ("CA", "US"): a restaurant menu's country, or a product's. Empty when unknown. */
+    val countries: Set<String> = emptySet(),
 ) {
     /** True when the whole item is an estimate (calories included), not the restaurant's published numbers. */
     val isEstimate: Boolean get() = 'k' in estimated

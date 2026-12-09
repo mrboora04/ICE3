@@ -97,6 +97,7 @@ object UsdaFoods {
             drink = drink,
             micros = micros,
             origin = "USDA",
+            countries = setOf(Country.US),
         )
         val checked = item.copy(quality = NutritionCheck.score(item, (g("221") ?: 0.0).toFloat()) ?: NutritionCheck.REJECTED)
         // Drinks are kept per 100 ml; whole-food drinks (milk, juice) are measured per 100 g.
@@ -144,13 +145,14 @@ object UsdaFoods {
  * source failing (no key, no connection to it) still shows the other's results.
  */
 object OnlineFoods {
-    suspend fun search(query: String): List<FoodItem> = coroutineScope {
+    /** [country]: the person's, so products sold there come first ([Country.firstFor]). */
+    suspend fun search(query: String, country: String = ""): List<FoodItem> = coroutineScope {
         val off = async { runCatching { OpenFoodFacts.listings(query) } }
         val usda = async { runCatching { UsdaFoods.listings(query) } }
         val a = off.await()
         val b = usda.await()
         if (a.isFailure && b.isFailure) throw a.exceptionOrNull()!!
-        OpenFoodFacts.rank(NutritionCheck.clean(interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList()))), query)
+        Country.firstFor(OpenFoodFacts.rank(NutritionCheck.clean(interleave(a.getOrDefault(emptyList()), b.getOrDefault(emptyList()))), query), country)
     }
 
     /** Alternates the two lists, so each source's best matches come first. */

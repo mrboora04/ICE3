@@ -120,6 +120,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val history by vm.history.collectAsStateWithLifecycle()
     val recent by vm.recentFoods.collectAsStateWithLifecycle()
     val myDishes by vm.myDishes.collectAsStateWithLifecycle()
+    val country by vm.country.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     val updateCardHidden by vm.updateCardHidden.collectAsStateWithLifecycle()
     val currentKg = vm.currentWeight.collectAsStateWithLifecycle().value ?: profile.weightKg
@@ -452,6 +453,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onEdit = { nav.navigate("edit") },
                     onReset = vm::resetAll,
                     onUnits = vm::setUnits,
+                    country = country,
+                    onCountry = vm::setCountry,
                     requests = requests, requestFood = vm::requestFood, onLogRequest = { r, f -> vm.logRequest(r, f) }, onCheckRequests = { vm.checkRequests() }, onDeleteRequest = vm::deleteRequest,
                     burnFactor = burnFactor, onUndoBurn = vm::clearBurnFactor,
                     onCleanInstallers = {
@@ -525,6 +528,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     myDishes = myDishes,
                     alreadyHave = vm::alreadyHave,
                     dishes = vm.dishes,
+                    country = country,
                     onAddOnce = { food, n -> vm.addEntry(meal, food, n, remember = false) },
                 )
             }
