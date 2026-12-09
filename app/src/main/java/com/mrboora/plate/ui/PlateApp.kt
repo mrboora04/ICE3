@@ -403,13 +403,13 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                 // Unlogged days in the last week (mockup "Missed a day?"): asked once, on today's page.
                 val today0 = PlateViewModel.today()
                 val missed = remember(history, skippedDays) { com.mrboora.plate.data.MissedDays.missed(history, today0, skippedDays) }
-                if (!missedLater && day == today0 && missed.isNotEmpty()) {
+                if (!missedLater && day == today0 && missed.isNotEmpty() && !com.mrboora.plate.data.MissedDays.putOffToday(context, today0)) {
                     com.mrboora.plate.ui.screens.MissedDaysSheet(
                         missed, history, com.mrboora.plate.data.Forecast.halfLoggedBelow(profile, currentKg),
                         onSkip = vm::skipDay,
                         onUse = { d, e -> vm.useEstimate(d, e) },
                         onLogNow = { d -> missedLater = true; vm.showDay(d) },
-                        onLater = { missedLater = true },
+                        onLater = { missedLater = true; com.mrboora.plate.data.MissedDays.putOff(context, today0) },
                     )
                 }
             }

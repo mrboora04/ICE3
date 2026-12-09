@@ -107,4 +107,12 @@ object MissedDays {
     fun skip(c: Context, day: Long) {
         prefs(c).edit().putStringSet("skipped", (skipped(c) + day).map { it.toString() }.toSet()).apply()
     }
+
+    /**
+     * "Later", or the sheet closed by tapping outside: not asked again today, so it doesn't come
+     * back on every launch (2.15.28 test). Days still unanswered are asked about tomorrow.
+     */
+    fun putOff(c: Context, today: Long) = prefs(c).edit().putLong("put_off_on", today).apply()
+
+    fun putOffToday(c: Context, today: Long): Boolean = prefs(c).getLong("put_off_on", Long.MIN_VALUE) == today
 }
