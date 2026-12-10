@@ -242,7 +242,7 @@ fun ProfileScreen(
                 }
                 OutlinedButton({ confirmReset = true }, Modifier.fillMaxWidth()) { Text("Erase all data") }
                 Text(
-                    "Built-in foods include information from Health Canada's Canadian Nutrient File, licensed under the Open Government Licence – Canada. Restaurant menus from USDA FoodData Central (public domain). Online food data from Open Food Facts, available under the Open Database License.",
+                    "Built-in foods include information from Health Canada's Canadian Nutrient File, licensed under the Open Government Licence – Canada. Canadian restaurant menus from each chain's own nutrition pages. US restaurant items and some packaged foods from USDA FoodData Central (public domain). Online food data from Open Food Facts, available under the Open Database License.",
                     style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp),
                 )
                 // The installed version, read from the app itself, so it's always the one you have.
@@ -316,7 +316,7 @@ fun CountryCard(country: String, onCountry: (String) -> Unit, modifier: Modifier
 private fun <T> UnitRow(label: String, options: List<T>, chosen: T, name: (T) -> String, onPick: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.width(170.dp)) {
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.width(maxOf(170, options.size * 80).dp)) {
             options.forEachIndexed { i, o ->
                 SegmentedButton(
                     chosen == o, { onPick(o) }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
