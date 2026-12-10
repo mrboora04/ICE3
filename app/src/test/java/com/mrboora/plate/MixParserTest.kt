@@ -142,5 +142,8 @@ class MixParserTest {
         // Shakes and pizza keep their own builders.
         assertEquals(null, com.mrboora.plate.data.MixParser.parse("mango lassi", foods, search).template)
         assertEquals(null, com.mrboora.plate.data.MixParser.parse("pizza with corn", foods, search).template)
+        // "thing" is a filler word, not Wheat Thins crackers (2.15.29 phone test).
+        val thing = com.mrboora.plate.data.MixParser.parse("zqxv bhindi thing", foods, search)
+        assertFalse(thing.items.any { it.food.name.lowercase().contains("cracker") })
     }
 }

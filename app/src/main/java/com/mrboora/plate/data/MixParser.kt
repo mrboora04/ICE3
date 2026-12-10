@@ -144,6 +144,8 @@ object MixParser {
         "topping", "toppings", "size", "slices", "slice", "topped",
         "around", "about", "approx", "approximately", "roughly", "some", "of", "the", "blend", "blended", "mix",
         "fresh", "frozen", "cold", "in", "on", "it", "my", "regular", "normal", "little", "bit", "plain", "fat",
+        // Filler words: "zqxv bhindi thing" must not read "thing" as Wheat Thins crackers (2.15.29 test).
+        "thing", "things", "stuff", "something", "whatever", "dish", "homemade",
     )
 
     /** The food words of a search, without the amount: "peanut butter two spoon" → "peanut butter". */
