@@ -1,8 +1,13 @@
 package com.mrboora.plate.ui.screens
 
+import com.mrboora.plate.ui.components.LocalUnits
+import com.mrboora.plate.data.volume
+import com.mrboora.plate.data.volumeNumber
+import com.mrboora.plate.data.mlFrom
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +63,7 @@ import com.mrboora.plate.ui.components.PlateCard
 import com.mrboora.plate.ui.components.ProgressRing
 import com.mrboora.plate.ui.components.TABULAR
 import com.mrboora.plate.ui.components.IndexLabel
+import com.mrboora.plate.ui.components.OneLineText
 import com.mrboora.plate.ui.components.MenuLine
 import com.mrboora.plate.ui.theme.PosterType
 import com.mrboora.plate.ui.theme.Plate
@@ -101,6 +108,8 @@ fun TodayScreen(
     /** The bottles, glasses and cups this person drinks from. */
     waterContainers: List<com.mrboora.plate.data.WaterContainers.Container> = com.mrboora.plate.data.WaterContainers.defaults,
     onSaveContainers: (List<com.mrboora.plate.data.WaterContainers.Container>) -> Unit = {},
+    /** "Edit number" on an estimated day ([com.mrboora.plate.data.MissedDays]). */
+    onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
 ) {
     val c = Plate.colors
     val eaten = entries.sumOf { it.kcal.toDouble() }.toFloat()
@@ -136,11 +145,11 @@ fun TodayScreen(
                 Text(profile.name.uppercase(), style = PosterType.hero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        item { Hero(eaten, targets, entries, Modifier.padding(horizontal = 16.dp)) }
+        item { Hero(eaten, targets, entries, Modifier.padding(horizontal = 16.dp), estimated = entries.any { it.unit == com.mrboora.plate.data.MissedDays.UNIT }) }
         item { WaterCard(waterMl, profile.waterGoalMl, onWater, waterContainers, onSaveContainers, Modifier.padding(horizontal = 16.dp)) }
         item(key = "selfie") { selfie() }
         item(key = "meals") {
-            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp))
+            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate)
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
@@ -153,11 +162,15 @@ private fun greeting(): String = when (LocalTime.now().hour) {
 }
 
 @Composable
-private fun Hero(eaten: Float, t: Targets, entries: List<FoodEntry>, modifier: Modifier) {
+private fun Hero(eaten: Float, t: Targets, entries: List<FoodEntry>, modifier: Modifier, estimated: Boolean = false) {
     val c = Plate.colors
     val left = t.kcal - eaten.roundToInt()
     val over = left < 0
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.card)) {
+    // Past the line the Progress cards call "over", the card turns the same light red. Under
+    // isn't shown here: the day isn't over yet.
+    val status = com.mrboora.plate.data.History.status(eaten, t.kcal)
+    val fill = if (status == com.mrboora.plate.data.DayStatus.OVER) com.mrboora.plate.ui.components.StatusColors.soft(status, c) else c.card
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(fill)) {
         MorphBlob(listOf(c.peach, c.pink, c.lilac), Modifier.size(190.dp).align(Alignment.TopEnd).offset(95.dp, (-70).dp).alpha(0.8f))
         MorphBlob(listOf(c.sky, c.skyDeep), Modifier.size(90.dp).align(Alignment.CenterEnd).offset(50.dp, (-10).dp).alpha(0.7f), periodMs = 12000, seed = 1.7f, reverse = true)
         Column {
@@ -176,7 +189,7 @@ private fun Hero(eaten: Float, t: Targets, entries: List<FoodEntry>, modifier: M
                     }
                     Spacer(Modifier.width(18.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Stat("Eaten", "%,d".format(eaten.roundToInt()))
+                        Stat("Eaten", (if (estimated) "≈ " else "") + "%,d".format(eaten.roundToInt()))
                         Stat("Goal", "%,d".format(t.kcal))
                     }
                 }
@@ -212,7 +225,8 @@ private fun Macro(label: String, g: Float, goal: Int, color: Color, modifier: Mo
             )
         }
         Spacer(Modifier.height(6.dp))
-        Text("${g.roundToInt()} / $goal g", style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
+        // One line, shrunk to fit at the biggest text sizes: never "36 / 131" with the "g" below.
+        OneLineText("${g.roundToInt()} / $goal g", style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
     }
 }
 
@@ -227,6 +241,7 @@ private fun WaterCard(
     modifier: Modifier,
 ) {
     val c = Plate.colors
+    val u = LocalUnits.current
     // Same drops as the home-screen widgets.
     val cups = com.mrboora.plate.data.WaterContainers.drops(goal)
     val filled = com.mrboora.plate.data.WaterContainers.filledDrops(ml)
@@ -240,11 +255,12 @@ private fun WaterCard(
             Column(Modifier.weight(1f)) {
                 Eyebrow("Water")
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("%,d".format(ml), style = PosterType.number)
-                    Text(" / %,d ML".format(goal), style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 2.dp))
+                    Text(u.volumeNumber(ml), style = PosterType.number)
+                    Text(" / ${u.volume(goal).uppercase()}", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 2.dp))
                 }
             }
-            TextButton({ onWater(-minOf(last, ml)) }, enabled = ml > 0) { Text("−%,d ml".format(minOf(last, ml).coerceAtLeast(0))) }
+            // Before any water it shows the glass it would take back (greyed out), not "−0 ml".
+            TextButton({ onWater(-minOf(last, ml)) }, enabled = ml > 0) { Text("−${u.volume((if (ml > 0) minOf(last, ml) else last).coerceAtLeast(0))}") }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -261,7 +277,7 @@ private fun WaterCard(
         // One tap per container: your bottle, your glass…
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // The same buttons as the home-screen widgets: one list, saved once (WaterContainers.buttons).
-            com.mrboora.plate.data.WaterContainers.buttons(containers).forEach { b ->
+            com.mrboora.plate.data.WaterContainers.buttons(containers, u).forEach { b ->
                 if (b.whole) {
                     androidx.compose.material3.FilledTonalButton({ add(b.ml) }, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(b.label) }
                 } else {
@@ -282,10 +298,11 @@ private fun ContainersDialog(
     onSave: (List<com.mrboora.plate.data.WaterContainers.Container>) -> Unit,
 ) {
     val W = com.mrboora.plate.data.WaterContainers
+    val u = LocalUnits.current
     val list = remember { androidx.compose.runtime.mutableStateListOf(*current.toTypedArray()) }
     var name by remember { mutableStateOf("") }
     var size by remember { mutableStateOf("") }
-    val sizeMl = size.toIntOrNull()?.takeIf { it in 20..3000 }
+    val sizeMl = size.toNumber()?.let(u::mlFrom)?.takeIf { it in 20..3000 }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("What do you drink from?") },
@@ -294,7 +311,7 @@ private fun ContainersDialog(
                 Text("Each one becomes a button on Today. One tap adds its amount.", style = MaterialTheme.typography.bodySmall)
                 list.forEach { k ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${k.name} · ${k.ml} ml", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text("${k.name} · ${u.volume(k.ml)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         IconButton({ list.remove(k) }, enabled = list.size > 1) { Icon(Icons.Rounded.Close, "Remove ${k.name}") }
                     }
                 }
@@ -303,14 +320,14 @@ private fun ContainersDialog(
                     Eyebrow("Add one")
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         W.presets.forEach { p ->
-                            androidx.compose.material3.AssistChip({ name = p.name; size = "${p.ml}" }, { Text("${p.name} ${p.ml}") })
+                            androidx.compose.material3.AssistChip({ name = p.name; size = u.volumeNumber(p.ml).replace(",", "") }, { Text("${p.name} ${u.volumeNumber(p.ml)}") })
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.OutlinedTextField(name, { name = it.take(14) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
                         androidx.compose.material3.OutlinedTextField(
-                            size, { size = it.filter(Char::isDigit).take(4) }, label = { Text("ml") }, singleLine = true, modifier = Modifier.width(80.dp),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            size, { size = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) }, label = { Text(u.volume.label) }, singleLine = true, modifier = Modifier.width(90.dp),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                         )
                     }
                     TextButton(
@@ -333,10 +350,14 @@ private fun MealsCard(
     onAddPortion: (FoodEntry) -> Unit,
     onSetAmount: (FoodEntry, Float) -> Unit,
     modifier: Modifier,
+    onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
 ) {
     val c = Plate.colors
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
-    editing?.let { e -> AmountDialog(e, onDismiss = { editing = null }) { onSetAmount(e, it); editing = null } }
+    editing?.let { e ->
+        if (e.unit == com.mrboora.plate.data.MissedDays.UNIT) EstimateDialog(e, onDismiss = { editing = null }) { onSetEstimate(e, it); editing = null }
+        else AmountDialog(e, onDismiss = { editing = null }) { onSetAmount(e, it); editing = null }
+    }
     PlateCard(modifier.animateContentSize(), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -350,8 +371,10 @@ private fun MealsCard(
         }
         items.forEachIndexed { i, e ->
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = c.line)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IndexLabel(i + 1, Modifier.padding(start = 4.dp, end = 10.dp).width(20.dp))
+            if (e.unit == com.mrboora.plate.data.MissedDays.UNIT) {
+                EstimateRow(e, onEdit = { editing = e }, onLogReal = onAdd)
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                IndexLabel(i + 1, Modifier.padding(start = 4.dp, end = 10.dp).widthIn(min = 20.dp))
                 Column(Modifier.weight(1f).clickable { editing = e }) {
                     MenuLine(e.name, "${e.kcal.roundToInt()}", numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp))
                     val brand = if (e.brand.isNotBlank()) "${e.brand} · " else ""
@@ -371,6 +394,66 @@ private fun MealsCard(
             }
         }
     }
+}
+
+/** A dashed outline: an estimate, never passed off as a real log. */
+internal fun Modifier.dashedBorder(color: Color, radius: androidx.compose.ui.unit.Dp) = this.drawBehind {
+    val r = radius.toPx()
+    drawRoundRect(
+        color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+        ),
+    )
+}
+
+/** An estimated day's one entry (mockup "An estimated day"): marked ≈ and dashed, editable, replaced by real food. */
+@Composable
+private fun EstimateRow(e: FoodEntry, onEdit: () -> Unit, onLogReal: () -> Unit) {
+    val c = Plate.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().dashedBorder(c.muted.copy(alpha = 0.6f), 14.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("≈", style = MaterialTheme.typography.titleLarge, color = c.muted, modifier = Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.name, style = MaterialTheme.typography.titleSmall)
+                Text("Not real food: counts in your forecast only", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            }
+            Text("%,d".format(e.kcal.roundToInt()), style = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(
+                onEdit, Modifier.weight(1f).height(42.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = c.track, contentColor = c.ink),
+            ) { Text("Edit number") }
+            androidx.compose.material3.Button(
+                onLogReal, Modifier.weight(1f).height(42.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+            ) { Text("+ Log real food") }
+        }
+        Text("Logging real food for this day replaces the estimate.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+}
+
+/** "Edit number": the estimated day's kcal. */
+@Composable
+private fun EstimateDialog(entry: FoodEntry, onDismiss: () -> Unit, onSave: (Float) -> Unit) {
+    var text by remember { mutableStateOf(entry.kcal.roundToInt().toString()) }
+    val kcal = text.toNumber()?.takeIf { it in 0f..10_000f }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entry.name) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                text, { text = it }, singleLine = true, label = { Text("kcal") }, isError = kcal == null,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
+        },
+        confirmButton = { TextButton({ kcal?.let(onSave) }, enabled = kcal != null) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Exact amount for a logged food, with − and + one portion. */

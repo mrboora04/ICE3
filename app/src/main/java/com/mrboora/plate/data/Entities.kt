@@ -62,21 +62,34 @@ data class FoodEntry(
     @ColumnInfo(defaultValue = "g") val unit: String = "g",
     /** The amount first logged: one tap on + adds this much again. 0 for entries made before 2.0.2. */
     @ColumnInfo(defaultValue = "0") val portion: Float = 0f,
+    /**
+     * Vitamins, minerals, fibre, sugars and sodium in this entry (not per 100), as
+     * [Micro.encode] writes them. Blank when the food had none, so totals can say how much of a
+     * day had data rather than count missing values as zero.
+     */
+    @ColumnInfo(defaultValue = "") val micros: String = "",
 ) {
+    val microsMap: Map<String, Float> get() = Micro.decode(micros)
+
     /** How much one tap on + adds. */
     val step: Float get() = if (portion > 0f) portion else if (unit == "item") 1f else grams
 
     val amountText: String get() {
         if (unit == "item") return "${trimNum(grams)} ×"
+        if (unit == MissedDays.UNIT) return "≈"
+        val u = if (unit == "ml") "ml" else "g"
         val times = if (portion > 0f) grams / portion else 1f
         return if (portion > 0f && times > 1.01f && kotlin.math.abs(times - kotlin.math.round(times)) < 0.01f)
-            "${kotlin.math.round(times).toInt()} × ${portion.toInt()} g" else "${grams.toInt()} g"
+            "${kotlin.math.round(times).toInt()} × ${portion.toInt()} $u" else "${grams.toInt()} $u"
     }
 
     /** The same food at another amount, with calories and macros scaled to match. */
     fun withAmount(amount: Float): FoodEntry {
         val f = if (grams > 0f) amount / grams else 1f
-        return copy(grams = amount, kcal = kcal * f, protein = protein * f, carbs = carbs * f, fat = fat * f)
+        return copy(
+            grams = amount, kcal = kcal * f, protein = protein * f, carbs = carbs * f, fat = fat * f,
+            micros = if (micros.isBlank()) "" else Micro.encode(microsMap.mapValues { it.value * f }),
+        )
     }
 }
 
@@ -100,6 +113,10 @@ data class SavedFood(
     @ColumnInfo(defaultValue = "") val estimated: String = "",
     /** The food's own serving ("1 large", "1 roti"), so counted foods stay counted. */
     @ColumnInfo(defaultValue = "") val servingLabel: String = "",
+    /** Same as [FoodItem.drink]. */
+    @ColumnInfo(defaultValue = "0") val drink: Boolean = false,
+    /** Same as [FoodItem.micros] (per 100 g/ml or per item), as [Micro.encode] writes them. */
+    @ColumnInfo(defaultValue = "") val micros: String = "",
 )
 
 @Entity(tableName = "weight")
@@ -120,6 +137,9 @@ data class Water(@PrimaryKey val day: Long, val ml: Int)
 
 data class DayTotal(val day: Long, val kcal: Float)
 
+/** A food key ("brand|name") and a count, for [PlateDao.timesLogged]. */
+data class NameCount(val name: String, val n: Int)
+
 /**
  * Any food shown in search results, from any source.
  * Values are per 100 g, or per single item (a burger, a coffee) when [perItem] is true.
@@ -139,6 +159,16 @@ data class FoodItem(
     val unknown: String = "",
     /** Values worked out rather than published: any of 'p', 'c', 'f', or 'k' for the whole item. Shown with "≈". */
     val estimated: String = "",
+    /** A drink (its source says so, e.g. "per 100 ml"): measured in ml, poured, never by the spoon or hand. */
+    val drink: Boolean = false,
+    /** Vitamins, minerals, fibre, sugars, sodium per 100 g/ml (or per item), by [Micro.key]. Empty when the source gives none. */
+    val micros: Map<String, Float> = emptyMap(),
+    /** For online listings: how much the numbers can be trusted, 0–100 ([NutritionCheck]); -1 when not checked. */
+    val quality: Int = -1,
+    /** Where an online listing came from ("Open Food Facts", "USDA"). */
+    val origin: String = "",
+    /** Countries it's sold in ("CA", "US"): a restaurant menu's country, or a product's. Empty when unknown. */
+    val countries: Set<String> = emptySet(),
 ) {
     /** True when the whole item is an estimate (calories included), not the restaurant's published numbers. */
     val isEstimate: Boolean get() = 'k' in estimated
@@ -160,6 +190,8 @@ fun SavedFood.toItem() = FoodItem(
     source = if (custom) FoodItem.Source.CUSTOM else FoodItem.Source.SAVED,
     perItem = perItem,
     estimated = estimated,
+    drink = drink,
+    micros = Micro.decode(micros),
     // Older saved foods have no serving name: borrow it from Plate's list when the name matches.
     servingLabel = servingLabel.ifBlank { FoodCatalog.foods.firstOrNull { it.name == name }?.servingLabel.orEmpty() },
 )

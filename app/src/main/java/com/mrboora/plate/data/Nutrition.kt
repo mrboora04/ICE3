@@ -13,9 +13,10 @@ object Nutrition {
     fun bmr(sex: Sex, weightKg: Float, heightCm: Float, age: Int): Float =
         10f * weightKg + 6.25f * heightCm - 5f * age + if (sex == Sex.MALE) 5f else -161f
 
-    fun targets(p: Profile): Targets {
+    /** [burnFactor]: the person's own adjustment from "your log vs your scale" ([BurnFactor]), 1 by default. */
+    fun targets(p: Profile, burnFactor: Float = 1f): Targets {
         val bmr = bmr(p.sex, p.weightKg, p.heightCm, p.age)
-        val tdee = bmr * p.activity.factor
+        val tdee = bmr * p.activity.factor * burnFactor
         val delta = p.paceKgPerWeek * KCAL_PER_KG / 7f
         val raw = when (p.goal) {
             Goal.LOSE -> tdee - delta

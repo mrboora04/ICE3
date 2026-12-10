@@ -6,5 +6,6 @@
     "Widgets update live, right when you tap a button, and show the app's water drops",
     "Forecast uses your average over every logged day, not just today"
   ],
-  "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/main/release/Plate.apk"
+  "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/main/release/Plate.apk",
+  "sha256": "6c101ebc78666e42bbce9312621747edaeb94daffcf011c25ae6dc67bf629d8f"
 }

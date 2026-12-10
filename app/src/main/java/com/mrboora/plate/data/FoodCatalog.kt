@@ -6,7 +6,7 @@ package com.mrboora.plate.data
  */
 object FoodCatalog {
     private fun f(name: String, kcal: Int, p: Float, c: Float, fat: Float, serving: Float, label: String) =
-        FoodItem(name, "", kcal.toFloat(), p, c, fat, serving, label)
+        FoodItem(name, "", kcal.toFloat(), p, c, fat, serving, label, origin = Sources.PLATE)
 
     val foods: List<FoodItem> = listOf(
         f("Apple", 52, 0.3f, 14f, 0.2f, 180f, "1 medium"),
@@ -71,6 +71,8 @@ object FoodCatalog {
     fun search(q: String): List<FoodItem> {
         val terms = q.trim().lowercase().split(" ").filter { it.isNotBlank() }
         if (terms.isEmpty()) return emptyList()
-        return foods.filter { food -> terms.all { food.name.lowercase().contains(it) } }
+        return foods.map { it to Spelling.matched(it.name.lowercase(), terms) }
+            .filter { (_, score) -> Spelling.enough(score, terms.size) }
+            .sortedByDescending { it.second }.map { it.first }
     }
 }

@@ -43,6 +43,8 @@ import java.time.LocalDate
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class WidgetRenderTest {
+    @org.junit.Before fun freshDatabase() = PlateDatabase.resetForTests()
+
 
     private fun seed(ctx: Context) = runBlocking {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlateDatabase.get(ctx).clearAllTables() }
@@ -53,7 +55,10 @@ class WidgetRenderTest {
         dao.saveWater(Water(day, 1250))
         dao.addEntry(FoodEntry(day = day, meal = Meal.LUNCH, name = "Poha", brand = "", grams = 200f, kcal = 426f, protein = 8f, carbs = 70f, fat = 9f))
         WaterContainers.save(ctx, listOf(WaterContainers.Container("Bottle", 500)))
+        com.mrboora.plate.data.Units.save(ctx, units)
     }
+
+    private var units = com.mrboora.plate.data.Units.Prefs()
 
     private fun draw(widget: GlanceAppWidget, w: Int, h: Int, name: String, dark: Boolean, preview: String? = null) = runBlocking {
         if (dark) RuntimeEnvironment.setQualifiers("+night")
@@ -102,12 +107,19 @@ class WidgetRenderTest {
         draw(WaterWidget(), 340, 180, "widget_water_default", false, preview = "widget_water_preview")
         draw(WaterWidget(), 420, 200, "widget_water_max", false)
     }
+    /** lb, ft in, fl oz: the drinks read "/ 101.4 fl oz" and "+ Bottle 16.9 fl oz". */
+    @Test fun waterImperial() {
+        units = com.mrboora.plate.data.Units.Prefs(com.mrboora.plate.data.Units.Weight.LB, com.mrboora.plate.data.Units.Height.FT_IN, com.mrboora.plate.data.Units.Volume.FL_OZ)
+        draw(WaterWidget(), 340, 180, "widget_water_imperial", false)
+    }
     @Test fun waterDark() = draw(WaterWidget(), 340, 180, "widget_water_default_dark", true)
     @Test fun today() {
         // Must match today_widget_info.xml: min 290 × 300, max 420 × 400.
         draw(TodayWidget(), 290, 300, "widget_today_min", false)
         draw(TodayWidget(), 340, 340, "widget_today_default", false, preview = "widget_today_preview")
         draw(TodayWidget(), 420, 400, "widget_today_max", false)
+        // Launchers can still give it more (4 × 5 on a Pixel 7): the content must spread over it.
+        draw(TodayWidget(), 380, 600, "widget_today_tall", false)
     }
     @Test fun todayDark() = draw(TodayWidget(), 340, 340, "widget_today_default_dark", true)
 }

@@ -3,6 +3,13 @@ package com.mrboora.plate
 import com.mrboora.plate.data.Activity
 import com.mrboora.plate.data.WeightEntry
 import com.mrboora.plate.data.DaySummary
+import com.mrboora.plate.data.weightValue
+import com.mrboora.plate.data.kgFrom
+import com.mrboora.plate.data.weight
+import com.mrboora.plate.data.height
+import com.mrboora.plate.data.volume
+import com.mrboora.plate.data.mlFrom
+import com.mrboora.plate.data.kcalPerWeightUnit
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -208,6 +215,11 @@ class NutritionTest {
         assertTrue(info.notes.isNotEmpty())
         // Downloads only from this repository.
         assertEquals(null, AppUpdates.parse("""{"versionCode":99,"versionName":"9","apk":"https://evil.example/x.apk"}"""))
+        // The installer's fingerprint travels with it, and the download is checked against it.
+        assertEquals(64, info.sha256.length)
+        val f = java.io.File.createTempFile("plate", ".apk").apply { writeText("abc") }
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", AppUpdates.sha256(f))
+        f.delete()
     }
 
     @Test fun addingAPortionScalesTheEntry() {
@@ -476,5 +488,221 @@ class NutritionTest {
         assertEquals(listOf("Whole", "White"), t.map { it.first })
         assertSame(white, t[1].second)
         assertNull(Portions.types(FoodItem("Banana", kcal100 = 89f, protein100 = 1f, carbs100 = 23f, fat100 = 0f)) { file })
+    }
+
+    @Test
+    fun unitsConvertBothWaysWithoutDrift() {
+        val lb = com.mrboora.plate.data.Units.Prefs(com.mrboora.plate.data.Units.Weight.LB, com.mrboora.plate.data.Units.Height.FT_IN, com.mrboora.plate.data.Units.Volume.FL_OZ)
+        val metric = com.mrboora.plate.data.Units.Prefs()
+        // 110 kg = 242.5 lb; typing 242.5 back gives 110 kg (to 0.1).
+        assertEquals(242.5f, lb.weightValue(110f), 0.001f)
+        assertEquals(110f, lb.kgFrom(lb.weightValue(110f)), 0.05f)
+        assertEquals("242.5 lb", lb.weight(110f))
+        assertEquals("110 kg", metric.weight(110f))
+        // 180 cm = 5′ 11″, and back within an inch.
+        assertEquals("5′ 11″", lb.height(180f))
+        assertEquals(180.3f, com.mrboora.plate.data.cmFrom(5f, 11f), 0.1f)
+        // 500 ml bottle = 16.9 fl oz; typing 16.9 back = 500 ml.
+        assertEquals("16.9 fl oz", lb.volume(500))
+        assertEquals(500, lb.mlFrom(16.9f))
+        assertEquals("1,250 ml", metric.volume(1250))
+        // 7,700 kcal per kg is about 3,500 per lb, worked out, not typed in.
+        assertEquals(3500f, lb.kcalPerWeightUnit(), 0.1f)
+        // The widget and water card buttons say fl oz too.
+        assertEquals("+ Bottle 16.9 fl oz", com.mrboora.plate.data.WaterContainers.buttons(listOf(com.mrboora.plate.data.WaterContainers.Container("Bottle", 500)), lb).first().label)
+        // The US uses lb, Canada and India metric (from the phone's region).
+        assertEquals(com.mrboora.plate.data.Units.Weight.LB, com.mrboora.plate.data.Units.phoneDefault(java.util.Locale.US).weight)
+        assertEquals(com.mrboora.plate.data.Units.Weight.KG, com.mrboora.plate.data.Units.phoneDefault(java.util.Locale.CANADA).weight)
+        assertEquals(com.mrboora.plate.data.Units.Weight.KG, com.mrboora.plate.data.Units.phoneDefault(java.util.Locale("en", "IN")).weight)
+    }
+
+    @Test
+    fun requestRules() {
+        val R = com.mrboora.plate.data.Requests
+        // Anything specific is enough on its own.
+        assertNull(R.problem("", "", "Dragon fruit smoothie bowl"))
+        // A plain food on its own is enough (most foods aren't from a restaurant); so is a menu item.
+        assertNull(R.problem("", "banana skin", ""))
+        assertNull(R.problem("Tim Hortons", "Iced capp", ""))
+        // A plain food request is tracked, and found in the Ingredients rows once added.
+        val skin = FoodRequest(9, "", "banana skin", 0, false)
+        assertTrue(skin.trackable)
+        val row = FoodItem("Banana Skin", brand = "Ingredients", kcal100 = 70f, protein100 = 1f, carbs100 = 19f, fat100 = 0.3f)
+        assertEquals(listOf(skin), com.mrboora.plate.data.MenuUpdates.fulfilled(listOf(skin), listOf(row)))
+        // A restaurant alone asks for its menu; an empty form can't be sent.
+        assertNull(R.problem("Osmow's", "", ""))
+        assertTrue(R.problem("", "", "") != null)
+        // The phone can recognise named requests by itself; one with only details is read by a person.
+        assertTrue(FoodRequest(1, "Osmow's", "", 0, false).trackable)
+        assertFalse(FoodRequest(2, "", "", 0, false, "a homemade dosa").trackable)
+        assertEquals("a homemade dosa", FoodRequest(2, "", "", 0, false, "a homemade dosa").label)
+    }
+
+    @Test
+    fun requestsForgiveTyposAndSabjisAreReadyAtOnce() {
+        assertTrue(com.mrboora.plate.data.Spelling.close("garaj", "gajar"))
+        assertTrue(com.mrboora.plate.data.Spelling.close("gajer", "gajar"))
+        assertFalse(com.mrboora.plate.data.Spelling.close("aloo", "gajar"))
+        // A typo in a restaurant request still finds the row once it's added.
+        val row = FoodItem("Iced Capp", brand = "Tim Hortons", kcal100 = 100f, protein100 = 1f, carbs100 = 20f, fat100 = 2f)
+        val req = FoodRequest(1, "Tim Hortons", "iced cpap", 0, false)
+        assertEquals(listOf(req), com.mrboora.plate.data.MenuUpdates.fulfilled(listOf(req), listOf(row)))
+        // A sabji is made in the builder: ready at once, even when only described.
+        val sabji = FoodRequest(2, "", "", 0, false, "aloo garaj sabji")
+        assertTrue(sabji.homemade && sabji.trackable)
+        assertEquals(listOf(sabji), com.mrboora.plate.data.MenuUpdates.fulfilled(listOf(sabji), emptyList()))
+    }
+
+    @Test
+    fun requestsMatchOnlyWhatWasAskedFor() {
+        val M = com.mrboora.plate.data.MenuUpdates
+        fun row(brand: String, name: String) = FoodItem(name, brand = brand, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f)
+        val beer = FoodRequest(1, "", "6% beer", 0, false)
+        // "beer" alone is not "Barq's Root Beer"; and a 9.6% beer isn't a 6% one.
+        assertNull(M.matchRow(beer, listOf(row("McDonald's", "Barq's Root Beer (Small)"), row("Ingredients", "Beer, higher alcohol 9.6%"))))
+        assertEquals("Beer 6% (lager)", M.matchRow(beer, listOf(row("Ingredients", "Beer 6% (lager)")))?.name)
+        // Still forgiving where it should be.
+        assertTrue(M.matches(FoodRequest(2, "Tim Hortons", "hazelnut muffin", 0, false), row("Tim Hortons", "Chocolate Hazelnut Muffin")))
+        assertTrue(M.matches(FoodRequest(3, "", "bajara ki roti", 0, false), row("Indian Dishes", "Bajara Ki Roti (Small)")))
+        assertTrue(M.matches(FoodRequest(4, "", "banana skin", 0, false), row("Ingredients", "Banana Skin")))
+        // A request an older check wrongly marked as added goes back to waiting.
+        val wrong = beer.copy(done = true)
+        assertEquals(listOf(wrong), M.wronglyAdded(listOf(wrong), listOf(row("McDonald's", "Barq's Root Beer (Small)"))))
+        // Searching numbers: "6%" is not inside "9.6%", "2" is not inside "12".
+        assertFalse(com.mrboora.plate.data.Spelling.containsTerm("alcohol, beer, higher alcohol (9.6%)", "6%"))
+        assertTrue(com.mrboora.plate.data.Spelling.containsTerm("beer 6% lager", "6%"))
+        assertFalse(com.mrboora.plate.data.Spelling.containsTerm("12 piece nuggets", "2"))
+    }
+
+    /** Tester's request run on 2.15.25 (Dec 6): five fixes to how a request is matched. */
+    @Test
+    fun requestsMatchLikeSearchDoes() {
+        val M = com.mrboora.plate.data.MenuUpdates
+        val R = com.mrboora.plate.data.Requests
+        fun row(brand: String, name: String) = FoodItem(name, brand = brand, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f)
+        // 1. One extra word is fine with 3 or more ("honey" isn't in the menu's name).
+        assertTrue(M.matches(FoodRequest(1, "Tim Hortons", "chocolate honey cruller", 0, false), row("Tim Hortons", "Chocolate Cruller")))
+        // A brand and the store it came from (Boora, Dec 8: "verka - Walmart – spicy para" stayed Waiting).
+        assertTrue(M.matches(FoodRequest(5, "verka - Walmart", "spicy para", 0, false), row("Verka", "Spicy Para (30 g)")))
+        assertTrue(M.matches(FoodRequest(6, "Verka from Walmart", "spicy para", 0, false), row("Verka", "Spicy Para (100 g)")))
+        assertFalse(M.matches(FoodRequest(7, "Amul - Walmart", "spicy para", 0, false), row("Verka", "Spicy Para (30 g)")))
+        // ...but two words alone still both count, and the item must still be mostly what was asked.
+        assertFalse(M.matches(FoodRequest(2, "Tim Hortons", "honey cruller", 0, false), row("Tim Hortons", "Chocolate Cruller")))
+        assertFalse(M.matches(FoodRequest(3, "Tim Hortons", "chocolate honey cruller", 0, false), row("Tim Hortons", "Chocolate Honey Dip Donut")))
+        // 2. A restaurant typed from memory: two letters off in a longer name.
+        assertTrue(M.matches(FoodRequest(4, "popoys", "chicken sandwich", 0, false), row("Popeyes", "Chicken Sandwich")))
+        assertFalse(M.matches(FoodRequest(5, "popoys", "chicken sandwich", 0, false), row("Pizza Pizza", "Chicken Sandwich")))
+        // 3. A smoothie bowl, or a made-up word, isn't a homemade shake.
+        assertFalse(FoodRequest(7, "", "dragon fruit smoothie bowl xyz", 0, false).homemade)
+        assertFalse(FoodRequest(8, "", "acai smoothie bowl", 0, false).homemade)
+        assertFalse(FoodRequest(9, "", "mango smoothie xyz", 0, false).homemade)
+        assertTrue(FoodRequest(10, "", "dry fruit shake", 0, false).homemade)
+        assertTrue(FoodRequest(11, "", "3 banana 30g 4 blend berry shake", 0, false).homemade)
+        // 4. "info not found" isn't part of the name.
+        assertEquals("Harvey's angus burger", R.clean("Harvey's angus burger info not found"))
+        assertEquals("Harvey's angus burger", R.clean("Harvey's angus burger (nutrition info not found)"))
+        assertEquals("Greek yogurt 0%", R.clean("Greek yogurt 0% - no info"))
+        val noted = FoodRequest(12, "Harvey's", "angus burger info not found", 0, false)
+        assertEquals("Harvey's – angus burger", noted.label)
+        assertTrue(M.matches(noted, row("Harvey's", "Angus Burger")))
+    }
+
+    @Test
+    fun onlineDrinksAreMeasuredInMl() {
+        val budweiser = org.json.JSONObject("""{"product_name":"Budweiser","brands":"Budweiser","nutrition_data_per":"100ml",
+            "quantity":"355 ml","categories_tags":["en:beverages","en:alcoholic-beverages","en:beers"],
+            "nutriments":{"energy-kcal_100g":42,"proteins_100g":0.3,"carbohydrates_100g":3.1,"fat_100g":0}}""")
+        val b = com.mrboora.plate.data.OpenFoodFacts.parse(budweiser)!!
+        assertTrue(b.drink && Portions.isDrink(b))
+        assertEquals(355f, b.servingG, 0.01f)
+        // Poured, never by the spoon or the hand.
+        assertTrue(Portions.kitchen(b).all { it.unit == "ml" })
+        assertTrue(Portions.hand(b).isEmpty())
+        // Solid packaged food stays in grams.
+        val bar = org.json.JSONObject("""{"product_name":"Granola bar","quantity":"35 g","nutriments":{"energy-kcal_100g":450}}""")
+        assertFalse(com.mrboora.plate.data.OpenFoodFacts.parse(bar)!!.drink)
+    }
+
+    @Test
+    fun foodsAreMeasuredByWhatTheyAre() {
+        fun f(name: String, label: String = "", g: Float = 100f) = FoodItem(name, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f, servingG = g, servingLabel = label)
+        // Spoons only for spreads and toppings, not dishes that mention one.
+        assertTrue(Portions.spoonFood(f("Butter, salted", "1 pat")) || Portions.countUnit(f("Butter, salted", "1 pat")) != null)
+        assertTrue(Portions.spoonFood(f("Olive oil")))
+        assertTrue(Portions.spoonFood(f("Maple syrup")))
+        assertFalse(Portions.spoonFood(f("Butter chicken", "1 bowl", 250f)))
+        assertFalse(Portions.spoonFood(f("Apple, dried, sulphured, stewed, added sugar", "250 ml")))
+        // Drinks by what they are: milk, juice, beer; not coffee cake, tea biscuits or milk-fed veal.
+        assertTrue(Portions.isDrink(f("Milk, partly skimmed, 2% M.F.", "250 ml")))
+        assertTrue(Portions.isDrink(f("Acerola (West Indian cherry), juice, raw", "250 ml")))
+        assertTrue(Portions.isDrink(f("Barq's Root Beer")))
+        assertFalse(Portions.isDrink(f("Cake, coffee cake, fruit", "1 cake (20 cm x 20 cm)", 568f)))
+        assertFalse(Portions.isDrink(f("Cookie, tea biscuit, commercial", "1 cookie", 6.4f)))
+        assertFalse(Portions.isDrink(f("Veal, milk-fed, rib chop, lean, raw", "1 chop", 166f)))
+        // A whole cake isn't counted by the piece; crackers can be counted past 20.
+        assertNull(Portions.picks(f("Cake, sponge, homemade", "1 cake (25.4 cm dia tube)", 756f)))
+        assertEquals(1 to 40, Portions.nearest(Portions.picks(f("Cracker, cheese", "1 cracker", 1f))!!, 40f).let { (i, n) -> 1 to n })
+    }
+
+    @Test
+    fun forecastLeavesOutHalfLoggedDaysAndUsesTheLastTwoWeeks() {
+        val F = com.mrboora.plate.data.Forecast
+        val today = 20_000L
+        val p = Profile(name = "V", sex = Sex.MALE, age = 22, heightCm = 180f, weightKg = 110f, goalWeightKg = 85f,
+            activity = com.mrboora.plate.data.Activity.LIGHT, goal = com.mrboora.plate.data.Goal.LOSE, paceKgPerWeek = 1f)
+        fun d(day: Long, kcal: Float) = DaySummary(day, kcal, 0f, 0f, 0f, 0, null, emptyList(), DayStatus.ON_TARGET)
+        // Half of resting energy at 110 kg: (1100 + 1125 − 110 + 5) / 2 = 1,060 kcal.
+        val min = F.halfLoggedBelow(p, 110f)
+        assertEquals(1060f, min, 0.5f)
+        // The owner's real days: 1,559 full; 651, 426, 542 half-logged; and an old day from a month ago.
+        val hist = listOf(d(today - 1, 1559f), d(today - 2, 651f), d(today - 3, 426f), d(today - 4, 542f), d(today - 5, 2100f), d(today - 30, 3000f))
+        val b = F.basis(hist, emptyMap(), today, 0f, 0f, min)
+        assertEquals((1559f + 2100f) / 2, b.intake, 0.5f)       // only the full days of the last 2 weeks
+        assertEquals(3, b.skipped)
+        // Counting them on request.
+        assertEquals((1559f + 651 + 426 + 542 + 2100) / 5, F.basis(hist, emptyMap(), today, 0f, 0f, min, includeLow = true).intake, 0.5f)
+        // Every day low: they're used (nothing else), and flagged.
+        val low = F.basis(listOf(d(today - 1, 600f), d(today - 2, 500f)), emptyMap(), today, 0f, 0f, min)
+        assertTrue(low.allLow && low.days == 2)
+        // Settling point uses the same burn as the forecast: resting × 1.2 + workouts = intake.
+        val f = F.today(p, 110f, 2200f, 300f, today)
+        assertEquals(2200f, F.dailyLife(p, f.settlesKg) + 300f, 0.5f)
+    }
+
+    @Test
+    fun rowsShowCaloriesForTheUsualAmount() {
+        fun f(name: String, label: String, g: Float, kcal: Float = 100f, perItem: Boolean = false) =
+            FoodItem(name, kcal100 = kcal, protein100 = 1f, carbs100 = 1f, fat100 = 1f, servingG = g, servingLabel = label, perItem = perItem)
+        // Peanut butter: a tablespoon, never the Health Canada cup.
+        val pb = f("Peanut butter, reduced sugar", "250 ml", 270f, 650f)
+        assertTrue(Portions.usual(pb).first.startsWith("1 tablespoon"))
+        // Paneer: its own serving.
+        assertEquals("5 cubes (50 g)" to 50f, Portions.usual(f("Paneer", "5 cubes", 50f, 296f)))
+        // A whole cake: 100 g, not 1.1 kg.
+        assertEquals("100 g" to 100f, Portions.usual(f("Cake, sponge, homemade", "1 cake", 756f)))
+        // A menu item: one of it.
+        assertEquals("1 sandwich" to 1f, Portions.usual(f("Egg McMuffin", "1 sandwich", 133f, 290f, perItem = true)))
+        // A label that's just a weight: no "100g (100 g)".
+        assertEquals("100 g" to 100f, Portions.usual(f("Granola", "100g", 100f)))
+        // Online data tidied: a tag becomes a name; impossible calories are dropped.
+        assertEquals("Yard House", com.mrboora.plate.data.OpenFoodFacts.brandName("yard-house"))
+        assertEquals("Tim Hortons", com.mrboora.plate.data.OpenFoodFacts.brandName("Tim Hortons"))
+        // Brand tags with a language prefix (test step 16: "xx:Coca-Cola").
+        assertEquals("Coca-Cola", com.mrboora.plate.data.OpenFoodFacts.brandName("xx:Coca-Cola"))
+        assertEquals("Granini", com.mrboora.plate.data.OpenFoodFacts.brandName("xx:granini"))
+        assertEquals("Coke Zero", com.mrboora.plate.data.OpenFoodFacts.brandName("xx:coke-zero"))
+        // The same product listed many times shows once; a different recipe (other calories) stays.
+        val cokes = listOf(
+            FoodItem("Coca Cola", "Coca-Cola", 42f, 0f, 10.6f, 0f),
+            FoodItem("Coca-Cola", "Coca Cola", 42.2f, 0f, 10.6f, 0f),
+            FoodItem("COCA COLA", "coca-cola", 41f, 0f, 10.6f, 0f),
+            FoodItem("Coca Cola", "Coca-Cola", 0.3f, 0f, 0f, 0f),
+        )
+        assertEquals(2, com.mrboora.plate.data.OpenFoodFacts.dedupe(cokes).size)
+        // A name that repeats itself and the brand shows each part once (rerun of step 16).
+        assertEquals("Coca-Cola Zero", com.mrboora.plate.data.OpenFoodFacts.cleanName("Coca-Cola Zero - Coca Cola - Coca Cola - Coca Cola", "Coca Cola"))
+        assertEquals("Coca Cola", com.mrboora.plate.data.OpenFoodFacts.cleanName("Coca Cola", "Coca Cola"))
+        assertEquals("Chips - Sea salt", com.mrboora.plate.data.OpenFoodFacts.cleanName("Chips - Sea salt", "Lay's"))
+        assertNull(com.mrboora.plate.data.OpenFoodFacts.parse(org.json.JSONObject("""{"product_name":"Bad","nutriments":{"energy-kcal_100g":3040}}""")))
     }
 }

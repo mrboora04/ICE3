@@ -53,23 +53,43 @@ object Forecast {
         return (intake / p.activity.factor - 6.25f * p.heightCm + 5f * p.age - s) / 10f
     }
 
-    /** What the forecast is based on: average kcal eaten and workout kcal per logged day, and how many days. */
-    data class Basis(val intake: Float, val workout: Float, val days: Int) {
+    /**
+     * What the forecast is based on: average kcal eaten and workout kcal per day, how many days,
+     * and how many half-logged days were left out.
+     */
+    data class Basis(val intake: Float, val workout: Float, val days: Int, val skipped: Int = 0, val allLow: Boolean = false) {
         /** No finished day logged yet, so it's today so far. */
         val todayOnly: Boolean get() = days == 0
     }
 
     /**
-     * The average of every finished day logged so far (today isn't counted until it's over: an
-     * unfinished day always looks too low). With no finished day yet, today so far.
+     * A day under half of resting energy is almost always half-logged (one banana, one drink),
+     * not a day of eating that little: it would make the forecast promise far too fast a loss.
      */
-    fun basis(history: List<DaySummary>, workoutsByDay: Map<Long, Int>, today: Long, todayEaten: Float, todayWorkout: Float): Basis {
-        val past = history.filter { it.day < today && it.kcal > 0f }
-        if (past.isEmpty()) return Basis(todayEaten, todayWorkout, 0)
+    fun halfLoggedBelow(p: Profile, kg: Float): Float = Nutrition.bmr(p.sex, kg, p.heightCm, p.age) * 0.5f
+
+    /**
+     * The average of the finished days logged in the last [window] days (today isn't counted until
+     * it's over). Days under [minKcal] are left out as half-logged, unless [includeLow] or every day
+     * is that low. With no finished day yet, today so far. If nothing was logged in the window,
+     * the most recent days are used.
+     */
+    fun basis(
+        history: List<DaySummary>, workoutsByDay: Map<Long, Int>, today: Long, todayEaten: Float, todayWorkout: Float,
+        minKcal: Float = 0f, includeLow: Boolean = false, window: Int = WINDOW_DAYS,
+    ): Basis {
+        val logged = history.filter { it.day < today && it.kcal > 0f }.sortedByDescending { it.day }
+        if (logged.isEmpty()) return Basis(todayEaten, todayWorkout, 0)
+        val pool = logged.filter { it.day >= today - window }.ifEmpty { logged.take(window) }
+        val full = pool.filter { it.kcal >= minKcal }
+        val allLow = full.isEmpty()
+        val used = if (includeLow || allLow) pool else full
         return Basis(
-            intake = past.map { it.kcal }.average().toFloat(),
-            workout = past.sumOf { workoutsByDay[it.day] ?: 0 }.toFloat() / past.size,
-            days = past.size,
+            intake = used.map { it.kcal }.average().toFloat(),
+            workout = used.sumOf { workoutsByDay[it.day] ?: 0 }.toFloat() / used.size,
+            days = used.size,
+            skipped = pool.size - used.size,
+            allLow = allLow && minKcal > 0f,
         )
     }
 
@@ -83,6 +103,16 @@ object Forecast {
      */
     fun today(p: Profile, currentKg: Float, eaten: Float, workoutKcal: Float, today: Long): Result =
         run(p, currentKg, eaten, today) { w -> dailyLife(p, w) + workoutKcal }
+            .copy(settlesKg = settlingKgDaily(p, eaten, workoutKcal))
+
+    /** Where weight levels off with the same burn as the forecast: resting × 1.2 + workouts = intake. */
+    fun settlingKgDaily(p: Profile, intake: Float, workoutKcal: Float): Float {
+        val s = if (p.sex == Sex.MALE) 5f else -161f
+        return ((intake - workoutKcal) / DAILY_LIFE - 6.25f * p.heightCm + 5f * p.age - s) / 10f
+    }
+
+    /** The scale and the log disagree by more than this (kg a week): some food is probably missing from the log. */
+    const val SCALE_GAP = 0.3f
 
     fun run(p: Profile, currentKg: Float, intake: Float, today: Long, burnOf: (Float) -> Float = { burn(p, it) }): Result {
         val burnNow = burnOf(currentKg)

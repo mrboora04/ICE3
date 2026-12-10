@@ -16,6 +16,7 @@ import com.mrboora.plate.widget.loadState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +25,8 @@ import java.time.LocalDate
 /** The widgets show the same numbers as the app: water, kcal left, and the user's own buttons. */
 @RunWith(RobolectricTestRunner::class)
 class WidgetStateTest {
+    @org.junit.Before fun freshDatabase() = PlateDatabase.resetForTests()
+
     @Test
     fun widgetReadsTodaysNumbers() = runBlocking {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -35,6 +38,7 @@ class WidgetStateTest {
         dao.saveWater(Water(day, 1250))
         dao.addEntry(FoodEntry(day = day, meal = Meal.LUNCH, name = "Poha", brand = "", grams = 200f, kcal = 260f, protein = 5f, carbs = 46f, fat = 6f))
         WaterContainers.save(ctx, listOf(WaterContainers.Container("Bottle", 500)))
+        com.mrboora.plate.data.Units.save(ctx, com.mrboora.plate.data.Units.Prefs())
 
         val s = loadState(ctx)
         assertEquals(1250, s.waterMl)
@@ -84,5 +88,57 @@ class WidgetStateTest {
         assertEquals(2, com.mrboora.plate.data.UserAliases.load(ctx).size)
         com.mrboora.plate.data.UserAliases.forget(ctx, "milk")
         assertEquals(null, com.mrboora.plate.data.UserAliases.load(ctx)["milk"])
+    }
+
+    @Test
+    fun requestsSaveDetailsAndOnlyNamedOnesAreWatched() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val R = com.mrboora.plate.data.Requests
+        R.add(ctx, "Tim Hortons", "Iced capp", "large, with milk")
+        R.add(ctx, "", "", "my mom's poha recipe")
+        val all = R.all(ctx)
+        assertEquals("large, with milk", all.first { it.restaurant == "Tim Hortons" }.details)
+        // Only the named one is checked for every hour; the other goes by email only.
+        assertEquals(listOf("Tim Hortons"), R.pending(ctx).map { it.restaurant })
+        R.markDone(ctx, R.pending(ctx).map { it.id }.toSet())
+        assertTrue(R.pending(ctx).isEmpty())
+    }
+
+    @Test
+    fun aFoodAlreadyOnThePhoneStillCompletesARequest() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        // The phone already has a menu file with the food in it (downloaded before the request).
+        val header = "brand,name,kcal,protein,carbs,fat,grams,label,url"
+        val filler = (1..1100).joinToString("\n") { "Chain $it,Item $it,100,1,10,1,100,1 item,https://x" }
+        com.mrboora.plate.data.MenuUpdates.localFile(ctx).writeText("$header\n$filler\nTim Hortons,Iced Capp,250,4,40,9,300,1 medium,https://x")
+        com.mrboora.plate.data.Requests.add(ctx, "Tim Hortons", "iced capp")
+        // No network in tests: the download fails, which is the same as "not modified".
+        val found = com.mrboora.plate.data.MenuUpdates.refresh(ctx)
+        assertEquals(listOf("Tim Hortons – iced capp"), found.map { it.label })
+        assertTrue(com.mrboora.plate.data.Requests.pending(ctx).isEmpty())
+        assertTrue(com.mrboora.plate.data.MenuUpdates.lastChecked(ctx) > 0)
+    }
+
+    @Test
+    fun aRequestRemembersTheFoodItBecameAndWhenItWasLogged() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val R = com.mrboora.plate.data.Requests
+        val r = R.add(ctx, "", "banana skin")
+        val row = com.mrboora.plate.data.FoodItem("Banana Skin", brand = "Ingredients", kcal100 = 70f, protein100 = 1f, carbs100 = 19f, fat100 = 0.3f)
+        assertEquals(row, com.mrboora.plate.data.MenuUpdates.matchRow(r, listOf(row)))
+        R.markAdded(ctx, mapOf(r.id to "Ingredients\tBanana Skin"))
+        R.markLogged(ctx, r.id)
+        val back = R.all(ctx).first { it.id == r.id }
+        assertTrue(back.done && back.logged)
+        assertEquals("Ingredients\tBanana Skin", back.addedAs)
+    }
+
+    @Test
+    fun notNowIsRememberedPerSpot() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val N = com.mrboora.plate.data.NotifyAsk
+        N.decline(ctx, "requests")
+        assertTrue(N.declined(ctx, "requests"))
+        assertTrue(!N.declined(ctx, "selfie"))
     }
 }

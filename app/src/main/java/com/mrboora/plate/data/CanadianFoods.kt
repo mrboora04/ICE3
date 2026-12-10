@@ -43,6 +43,10 @@ class CanadianFoods(private val context: Context) {
                 servingG = cols[5].toFloatOrNull() ?: 100f,
                 servingLabel = cols[6],
                 source = FoodItem.Source.BUILT_IN,
+                origin = Sources.HEALTH_CANADA,
+                countries = setOf(Country.CA),
+                // Optional 9th column: vitamins and minerals per 100 g ("fibre=2.5;vitC=12").
+                micros = Micro.decode(cols.getOrElse(8) { "" }),
             )
             return item to cols.getOrElse(7) { "" }
         }
@@ -50,7 +54,7 @@ class CanadianFoods(private val context: Context) {
         fun parseLine(line: String): FoodItem? = parseEntry(line)?.first
 
         /**
-         * Every query word must appear. Foods whose name starts with the first word rank first,
+         * Every query word, or all but one for 3+ words (full matches first). Foods whose name starts with the first word rank first,
          * then raw/plain foods, then shorter (more general) names.
          */
         fun rank(foods: List<FoodItem>, query: String, limit: Int): List<FoodItem> {
@@ -58,14 +62,17 @@ class CanadianFoods(private val context: Context) {
             if (terms.isEmpty()) return emptyList()
             return foods.asSequence()
                 .map { it to it.name.lowercase() }
-                .filter { (_, n) -> terms.all { n.contains(it) } }
+                .map { (f, n) -> Triple(f, n, Spelling.matched(n, terms)) }
+                .filter { (_, _, score) -> Spelling.enough(score, terms.size) }
+                .map { (f, n, score) -> (f to n) to score }
                 .sortedWith(
-                    compareBy<Pair<FoodItem, String>> { (_, n) -> if (n.startsWith(terms[0])) 0 else 1 }
-                        .thenBy { (_, n) -> if ("raw" in n || "plain" in n) 0 else 1 }
-                        .thenBy { (_, n) -> n.length }
+                    compareByDescending<Pair<Pair<FoodItem, String>, Int>> { it.second }
+                        .thenBy { if (it.first.second.startsWith(terms[0])) 0 else 1 }
+                        .thenBy { if ("raw" in it.first.second || "plain" in it.first.second) 0 else 1 }
+                        .thenBy { it.first.second.length }
                 )
                 .take(limit)
-                .map { it.first }
+                .map { it.first.first }
                 .toList()
         }
     }

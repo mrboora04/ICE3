@@ -19,6 +19,7 @@ import com.mrboora.plate.data.Targets
 import com.mrboora.plate.data.Water
 import com.mrboora.plate.data.WeightEntry
 import com.mrboora.plate.data.toItem
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,15 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     private val canadian = CanadianFoods(app)
     private val restaurants = RestaurantFoods(app)
 
+    /** The person's country for food results, from the phone at first ([com.mrboora.plate.data.Country]). */
+    private val _country = MutableStateFlow(com.mrboora.plate.data.Country.get(app).also { restaurants.country = it })
+    val country: StateFlow<String> = _country
+    fun setCountry(code: String) {
+        com.mrboora.plate.data.Country.set(getApplication(), code)
+        _country.value = com.mrboora.plate.data.Country.get(getApplication())
+        restaurants.country = _country.value
+    }
+
     /** A newer Plate release, if there is one. Checked when the app opens. */
     private val _update = MutableStateFlow<com.mrboora.plate.data.UpdateInfo?>(null)
     val update: StateFlow<com.mrboora.plate.data.UpdateInfo?> = _update
@@ -59,6 +69,18 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val freed = com.mrboora.plate.data.AppUpdates.cleanUpInstalled(getApplication())
         if (freed > 0) _notice.value = "Updated. Removed the old installer (%.0f MB freed)".format(freed / 1_048_576.0)
         viewModelScope.launch { _update.value = com.mrboora.plate.data.AppUpdates.check(getApplication()) }
+        // Opening the app checks waiting requests too: Android may run the hourly check late.
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            if (com.mrboora.plate.data.Requests.pending(app).isNotEmpty()) {
+                com.mrboora.plate.data.MenuUpdates.notify(app, com.mrboora.plate.data.MenuUpdates.refresh(app))
+                if (com.mrboora.plate.data.Requests.pending(app).isEmpty()) com.mrboora.plate.data.MenuUpdates.stopWatching(app)
+                reloadRequests()
+            }
+            com.mrboora.plate.data.MenuUpdates.takeUnseen(app).takeIf { it.isNotEmpty() }?.let { added ->
+                _notice.value = "Added to Plate: " + added.joinToString(", ") + ". Search for it to log it."
+            }
+        }
     }
 
     /** "Later" hides the card; the update badge on Today stays until the app is updated. */
@@ -76,8 +98,54 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         com.mrboora.plate.data.Spelling.suggest(query, v)
     }
 
-    fun saveRequest(restaurant: String, item: String) {
-        com.mrboora.plate.data.Requests.add(getApplication(), restaurant, item)
+    /** The user's food requests, newest first, for the Profile list. */
+    private val _requests = MutableStateFlow(com.mrboora.plate.data.Requests.all(app).sortedByDescending { it.createdAt })
+    val requests: StateFlow<List<com.mrboora.plate.data.FoodRequest>> = _requests
+    fun reloadRequests() { _requests.value = com.mrboora.plate.data.Requests.all(getApplication()).sortedByDescending { it.createdAt } }
+
+    /** The food an added request became, with its real numbers (null while waiting, or for a homemade dish). */
+    suspend fun requestFood(r: com.mrboora.plate.data.FoodRequest): FoodItem? = withContext(Dispatchers.Default) {
+        val (brand, name) = r.addedAs.split('\t').let { if (it.size == 2) it[0] to it[1] else return@withContext null }
+        restaurants.menu(brand).firstOrNull { it.name == name }
+    }
+
+    /** "Log it" from a request's pop-up: one serving, today; the list shows it as logged. */
+    fun logRequest(r: com.mrboora.plate.data.FoodRequest, food: FoodItem) = viewModelScope.launch {
+        val grams = com.mrboora.plate.data.Portions.usual(food).second
+        dao.addEntry(
+            FoodEntry(
+                day = today(), meal = Meal.forNow(), name = food.name, brand = food.brand, grams = grams,
+                unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g", portion = grams,
+                kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
+                carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
+                micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
+            )
+        )
+        rememberFood(food)
+        com.mrboora.plate.data.Requests.markLogged(getApplication(), r.id)
+        reloadRequests()
+    }
+
+    /** "Check now" from a waiting request's pop-up. */
+    /** Checks now and waits for the answer, so the request pop-up can say "Checked, still waiting". */
+    suspend fun checkRequests() {
+        val app = getApplication<Application>()
+        runCatching { com.mrboora.plate.data.MenuUpdates.notify(app, com.mrboora.plate.data.MenuUpdates.refresh(app)) }
+        reloadRequests()
+    }
+
+    fun deleteRequest(id: Long) {
+        val app = getApplication<Application>()
+        com.mrboora.plate.data.Requests.delete(app, id)
+        if (com.mrboora.plate.data.Requests.pending(app).isEmpty()) com.mrboora.plate.data.MenuUpdates.stopWatching(app)
+        reloadRequests()
+    }
+
+    fun saveRequest(restaurant: String, item: String, details: String = "") {
+        val r = com.mrboora.plate.data.Requests.add(getApplication(), restaurant, item, details)
+        // Check every hour until it arrives (only for requests the phone can recognise by itself).
+        if (r.trackable) com.mrboora.plate.data.MenuUpdates.watch(getApplication())
+        reloadRequests()
     }
 
     suspend fun restaurantChains(): List<com.mrboora.plate.data.Chain> = withContext(Dispatchers.Default) { restaurants.chains() }
@@ -151,9 +219,27 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         w.lastOrNull()?.kg ?: (s as? ProfileState.Ready)?.profile?.weightKg
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val targets: StateFlow<Targets?> = combine(profileState, currentWeight) { s, w ->
+    /** The person's own daily-burn adjustment, 1 until they Apply a "log vs scale" suggestion. */
+    private val _burnFactor = MutableStateFlow(com.mrboora.plate.data.BurnFactor.get(app))
+    val burnFactor: StateFlow<Float> = _burnFactor
+
+    /** Apply a suggestion: only from its sheet's Apply button, never by itself. */
+    fun applyBurnFactor(factor: Float) {
+        com.mrboora.plate.data.BurnFactor.apply(getApplication(), factor, today())
+        _burnFactor.value = com.mrboora.plate.data.BurnFactor.get(getApplication())
+        refreshWidgets()
+    }
+
+    /** Undo from Profile: back to Plate's formula. */
+    fun clearBurnFactor() {
+        com.mrboora.plate.data.BurnFactor.clear(getApplication())
+        _burnFactor.value = 1f
+        refreshWidgets()
+    }
+
+    val targets: StateFlow<Targets?> = combine(profileState, currentWeight, _burnFactor) { s, w, f ->
         val p = (s as? ProfileState.Ready)?.profile ?: return@combine null
-        Nutrition.targets(if (w != null) p.copy(weightKg = w) else p)
+        Nutrition.targets(if (w != null) p.copy(weightKg = w) else p, f)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The last 120 days, one summary per logged day, newest first. */
@@ -166,6 +252,34 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** "Your log vs your scale" for the last weeks (premium; shown in test builds). */
+    val bodyCheck: StateFlow<com.mrboora.plate.data.BodyCheck.Result?> = combine(profileState, history, weights, workoutsByDay) { s, h, w, wk ->
+        val p = (s as? ProfileState.Ready)?.profile ?: return@combine null
+        com.mrboora.plate.data.BodyCheck.check(p, h, w, wk, today())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Days the person chose to skip in the missed-days sheet. */
+    private val _skippedDays = MutableStateFlow(com.mrboora.plate.data.MissedDays.skipped(app))
+    val skippedDays: StateFlow<Set<Long>> = _skippedDays
+
+    fun skipDay(day: Long) {
+        com.mrboora.plate.data.MissedDays.skip(getApplication(), day)
+        _skippedDays.value = com.mrboora.plate.data.MissedDays.skipped(getApplication())
+    }
+
+    /** "Use ≈ usual" for a missed day: one marked entry, editable, replaced by real food. */
+    fun useEstimate(day: Long, e: com.mrboora.plate.data.MissedDays.Estimate) = viewModelScope.launch {
+        dao.deleteEstimates(day)
+        dao.addEntry(com.mrboora.plate.data.MissedDays.entry(day, e))
+        refreshWidgets()
+    }
+
+    /** "Edit number" on an estimated day. */
+    fun setEstimateKcal(entry: FoodEntry, kcal: Float) = viewModelScope.launch {
+        val r = if (entry.kcal > 0f) kcal / entry.kcal else 1f
+        dao.updateEntry(entry.copy(kcal = kcal, protein = entry.protein * r, carbs = entry.carbs * r, fat = entry.fat * r))
+    }
+
     fun showDay(day: Long) { _day.value = day.coerceAtMost(today()) }
 
     fun shiftDay(by: Long) {
@@ -176,21 +290,32 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveProfile(profile: Profile, logWeight: Boolean) = viewModelScope.launch {
         dao.saveProfile(profile)
+        // Only the first time (setup), and only from a weight Plate didn't already have a start for.
+        if (logWeight && dao.weights().first().isEmpty()) com.mrboora.plate.data.StartWeight.setIfMissing(getApplication(), profile.weightKg)
         if (logWeight) dao.saveWeight(WeightEntry(today(), profile.weightKg))
     }
 
-    fun addEntry(meal: Meal, food: FoodItem, grams: Float) = viewModelScope.launch {
+    /** ml of a drink → the grams its per-100 g values need (250 ml milk = 258 g); anything else as is. */
+    private fun w(food: FoodItem, amount: Float) = com.mrboora.plate.data.Portions.weight(food, amount)
+
+    /** [remember]: false for a one-off ("Just this once"), so it isn't kept among your foods. */
+    fun addEntry(meal: Meal, food: FoodItem, grams: Float, remember: Boolean = true) = viewModelScope.launch {
+        dao.deleteEstimates(_day.value)
         dao.addEntry(
             FoodEntry(
                 day = _day.value, meal = meal, name = food.name, brand = food.brand, grams = grams,
-                unit = if (food.perItem) "item" else "g",
+                unit = if (food.perItem) "item" else if (com.mrboora.plate.data.Portions.isDrink(food)) "ml" else "g",
                 portion = grams,
-                kcal = food.kcalFor(grams), protein = food.proteinFor(grams),
-                carbs = food.carbsFor(grams), fat = food.fatFor(grams),
+                kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
+                carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
+                micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
             )
         )
-        rememberFood(food)
+        if (remember) rememberFood(food)
     }
+
+    /** Dishes and their parts for "Change it" (assets/dish_parts.txt). */
+    val dishes: List<com.mrboora.plate.data.YourWay.Dish> by lazy { com.mrboora.plate.data.YourWay.load(getApplication()) }
 
     fun deleteEntry(entry: FoodEntry) = viewModelScope.launch { dao.deleteEntry(entry) }
 
@@ -256,6 +381,17 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     /** Redraws the home-screen widgets. */
     private fun refreshWidgets() = viewModelScope.launch { com.mrboora.plate.widget.PlateWidgets.updateAll(getApplication()) }
 
+    /** kg or lb, cm or ft in, ml or fl oz: the phone's default until the user picks. */
+    private val _units = MutableStateFlow(com.mrboora.plate.data.Units.load(app))
+    val units: StateFlow<com.mrboora.plate.data.Units.Prefs> = _units
+    fun setUnits(p: com.mrboora.plate.data.Units.Prefs) {
+        com.mrboora.plate.data.Units.save(getApplication(), p)
+        _units.value = p
+        // The widgets and the shortcut say "+ Bottle 500 ml" or "+ Bottle 16.9 fl oz" too.
+        com.mrboora.plate.widget.Shortcuts.publish(getApplication())
+        refreshWidgets()
+    }
+
     private val _waterContainers = MutableStateFlow(com.mrboora.plate.data.WaterContainers.load(app))
     val waterContainers: StateFlow<List<com.mrboora.plate.data.WaterContainers.Container>> = _waterContainers
     fun saveWaterContainers(list: List<com.mrboora.plate.data.WaterContainers.Container>) {
@@ -276,16 +412,38 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteWeight(entry: WeightEntry) = viewModelScope.launch { dao.deleteWeight(entry) }
 
     suspend fun searchLocal(query: String): List<FoodItem> {
-        val q = query.trim()
+        val q = com.mrboora.plate.data.Numbers.ascii(query).trim()
         if (q.isEmpty()) return emptyList()
         val saved = withContext(Dispatchers.Default) { dao.searchSaved(q).map(::current) }
         val keys = saved.map { it.key }.toMutableSet()
         val everyday = FoodCatalog.search(q).filter { keys.add(it.key) }
         val (chains, canada) = withContext(Dispatchers.Default) { restaurants.search(q) to canadian.search(q) }
-        return saved + chains.filter { keys.add(it.key) } + everyday + canada.filter { keys.add(it.key) }
+        // A vegetable dish, however it's named ("potato and carrot sabji", "aloo gajar ki sabzi",
+        // "carrot potato stew"): a chart row with exactly those vegetables comes first.
+        val dish = if (com.mrboora.plate.data.Templates.forText(q)?.reasoned == true) withContext(Dispatchers.Default) {
+            val veg = com.mrboora.plate.data.HomeDish.vegetables(q)
+            if (veg.isEmpty()) emptyList() else restaurants.search(veg.joinToString(" ").lowercase())
+                .filter { com.mrboora.plate.data.HomeDish.vegetables(it.name).toSet() == veg.toSet() }
+        } else emptyList()
+        return dish.filter { keys.add(it.key) } + saved + chains.filter { keys.add(it.key) } + everyday + canada.filter { keys.add(it.key) }
     }
 
-    suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { OpenFoodFacts.search(query) }
+    /** Your saved and homemade foods matching any of the typed words, for "Made by you" on top. */
+    suspend fun searchMine(query: String): List<FoodItem> = withContext(Dispatchers.Default) {
+        com.mrboora.plate.data.MyFoods.search(query, dao.allSaved()).map(::current)
+    }
+
+    /** One of your own foods that a request is asking for, so you can log yours instead. */
+    suspend fun alreadyHave(restaurant: String, item: String): FoodItem? = withContext(Dispatchers.Default) {
+        com.mrboora.plate.data.MyFoods.alreadyHave(restaurant, item, dao.allSaved())?.let(::current)
+    }
+
+    /** Your homemade dishes, most logged first: chips on the add screen before you type. */
+    val myDishes: StateFlow<List<FoodItem>> = combine(dao.savedFoods(), dao.timesLogged()) { saved, counts ->
+        com.mrboora.plate.data.MyFoods.dishes(saved, counts.associate { it.name to it.n }).map(::current)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query, _country.value) }
 
     suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching { OpenFoodFacts.barcode(code) }
 
@@ -295,6 +453,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             com.mrboora.plate.data.Selfies.deleteAll(getApplication())
             com.mrboora.plate.data.Selfies.setLocked(getApplication(), false)
             com.mrboora.plate.data.Selfies.setReminder(getApplication(), false)
+            com.mrboora.plate.data.StartWeight.clear(getApplication())
         }
         refreshSelfies()
     }
@@ -348,7 +507,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun FoodItem.toSaved(custom: Boolean) = SavedFood(
         key, name.trim(), brand.trim(), kcal100, protein100, carbs100, fat100, servingG, custom,
-        System.currentTimeMillis(), perItem, estimated, servingLabel,
+        System.currentTimeMillis(), perItem, estimated, servingLabel, drink,
+        com.mrboora.plate.data.Micro.encode(micros),
     )
 
     companion object {

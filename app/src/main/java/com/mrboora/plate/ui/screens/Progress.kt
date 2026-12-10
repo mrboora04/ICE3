@@ -1,5 +1,15 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.Visibility
+import com.mrboora.plate.ui.components.StatusColors
+import com.mrboora.plate.ui.components.LocalUnits
+import com.mrboora.plate.data.weightValue
+import com.mrboora.plate.data.kgFrom
+import com.mrboora.plate.data.weight
+import com.mrboora.plate.data.volume
+import com.mrboora.plate.data.num1
 import com.mrboora.plate.ui.components.MenuLine
 import androidx.compose.ui.unit.sp
 import com.mrboora.plate.ui.theme.PosterType
@@ -86,13 +96,6 @@ import kotlin.math.roundToInt
 
 private val tab = TextStyle(fontFeatureSettings = TABULAR)
 
-private fun statusColor(s: DayStatus, c: PlateColors): Color = when (s) {
-    DayStatus.ON_TARGET -> c.dayOn
-    DayStatus.OVER -> c.dayOver
-    DayStatus.UNDER -> c.dayUnder
-    DayStatus.NOT_LOGGED -> c.track
-}
-
 @Composable
 fun ProgressScreen(
     profile: Profile,
@@ -107,6 +110,16 @@ fun ProgressScreen(
     selfies: @Composable () -> Unit = {},
     /** Opened from the "Log weight" shortcut: show the weight dialog straight away. */
     startLogging: Boolean = false,
+    /** Days with a selfie: their cards show it, blurred until tapped. */
+    selfieDays: Set<Long> = emptySet(),
+    selfieVersion: Int = 0,
+    /** Selfies may be shown (the screen lock was passed, if it's on). */
+    selfiesUnlocked: Boolean = false,
+    onUnlockSelfies: () -> Unit = {},
+    /** Cards whose selfie starts out shown (screenshots). */
+    selfiesOpen: Set<Long> = emptySet(),
+    /** "Your log vs your scale" card, given what opens the weight dialog; empty to leave it out. */
+    logScale: @Composable (onAddWeight: () -> Unit) -> Unit = {},
 ) {
     val c = Plate.colors
     var logging by remember { mutableStateOf(startLogging) }
@@ -115,7 +128,10 @@ fun ProgressScreen(
     val byDay = remember(history) { history.associateBy { it.day } }
     val streak = remember(history) { History.streak(history) }
     val current = weights.lastOrNull()?.kg ?: profile.weightKg
-    val start = weights.firstOrNull()?.kg ?: profile.weightKg
+    val start = com.mrboora.plate.data.StartWeight.get(androidx.compose.ui.platform.LocalContext.current) ?: weights.firstOrNull()?.kg ?: profile.weightKg
+    // Day cards whose selfie was tapped open. They blur again when Plate leaves the screen.
+    val openSelfies = remember { androidx.compose.runtime.mutableStateListOf<Long>().apply { addAll(selfiesOpen) } }
+    com.mrboora.plate.ui.components.SecureWhile(selfiesUnlocked && openSelfies.isNotEmpty())
 
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -141,6 +157,7 @@ fun ProgressScreen(
             }
         }
         item { MonthCalendar(byDay, onOpenDay, Modifier.padding(horizontal = 16.dp)) }
+        item { logScale { logging = true } }
         item { selfies() }
         item {
             WeightCard(
@@ -159,7 +176,19 @@ fun ProgressScreen(
         } else {
             item { Eyebrow("Your days", Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
             items(history.take(shown), key = { it.day }) { d ->
-                DayCard(d, targets.kcal, { onOpenDay(d.day) }, Modifier.padding(horizontal = 16.dp))
+                val hasSelfie = d.day in selfieDays
+                DayCard(
+                    d, targets.kcal, { onOpenDay(d.day) }, Modifier.padding(horizontal = 16.dp),
+                    selfie = if (!hasSelfie) null else SelfieThumb(
+                        version = selfieVersion,
+                        shown = selfiesUnlocked && d.day in openSelfies,
+                        onTap = {
+                            // One tap shows it (asking for the screen lock first if it's on); the next blurs it.
+                            if (d.day in openSelfies && selfiesUnlocked) openSelfies.remove(d.day)
+                            else { if (d.day !in openSelfies) openSelfies.add(d.day); if (!selfiesUnlocked) onUnlockSelfies() }
+                        },
+                    ),
+                )
             }
             if (history.size > shown) {
                 item {
@@ -171,14 +200,15 @@ fun ProgressScreen(
     }
 
     if (logging) {
-        var text by remember { mutableStateOf(current.clean()) }
-        val kg = text.toNumber()?.takeIf { it in 30f..350f }
+        val u = LocalUnits.current
+        var text by remember { mutableStateOf(u.weightValue(current).clean()) }
+        val kg = text.toNumber()?.let(u::kgFrom)?.takeIf { it in 30f..350f }
         AlertDialog(
             onDismissRequest = { logging = false },
             title = { Text("Today's weight") },
             text = {
                 OutlinedTextField(
-                    text, { text = it }, label = { Text("Weight (kg)") }, singleLine = true, isError = kg == null,
+                    text, { text = it }, label = { Text("Weight (${u.weight.label})") }, singleLine = true, isError = kg == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
             },
@@ -204,7 +234,7 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
     PlateCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
+                com.mrboora.plate.ui.components.WholeWordsText(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
                 Text(
                     if (inMonth.isEmpty()) "Nothing logged yet" else "$onTarget of ${inMonth.size} logged days on target",
                     style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted,
@@ -232,13 +262,16 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
                             val sum = byDay[date.toEpochDay()]
                             val status = sum?.status ?: DayStatus.NOT_LOGGED
                             val future = date.isAfter(today)
-                            val label = when (status) {
+                            // An estimated day: a dashed ring, never a status colour (mockup, Dec 8).
+                            val estimate = sum?.estimated == true
+                            val label = if (estimate) "estimated" else when (status) {
                                 DayStatus.ON_TARGET -> "on target"; DayStatus.OVER -> "over"
                                 DayStatus.UNDER -> "under"; DayStatus.NOT_LOGGED -> "not logged"
                             }
                             Box(
                                 Modifier.size(34.dp).clip(CircleShape)
-                                    .background(if (future) Color.Transparent else statusColor(status, c).copy(alpha = if (sum == null) 0.35f else 1f))
+                                    .background(if (future || sum == null || estimate) Color.Transparent else StatusColors.soft(status, c))
+                                    .let { if (estimate) it.dashedBorder(c.muted, 17.dp) else it }
                                     .let { if (date == today) it.border(2.dp, c.ink, CircleShape) else it }
                                     .let { if (!future) it.clickable { onOpenDay(date.toEpochDay()) } else it }
                                     .semantics { contentDescription = "${date.format(DateTimeFormatter.ofPattern("MMMM d"))}, $label" },
@@ -248,8 +281,8 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
                                     "$n", style = MaterialTheme.typography.labelMedium.merge(tab),
                                     color = when {
                                         future -> c.muted.copy(alpha = 0.5f)
-                                        sum == null -> c.muted
-                                        else -> c.onDay
+                                        sum == null || estimate -> c.muted
+                                        else -> StatusColors.strong(status, c)
                                     },
                                     fontWeight = if (date == today) FontWeight.Bold else FontWeight.Medium,
                                 )
@@ -263,7 +296,7 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             listOf(DayStatus.ON_TARGET to "On target", DayStatus.OVER to "Over", DayStatus.UNDER to "Under").forEach { (s, l) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(statusColor(s, c)))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(StatusColors.strong(s, c)))
                     Text(" $l", style = MaterialTheme.typography.labelSmall, color = c.muted)
                 }
             }
@@ -278,17 +311,18 @@ private fun WeightCard(
     onToggle: () -> Unit, onLog: () -> Unit, onDelete: (WeightEntry) -> Unit, modifier: Modifier,
 ) {
     val c = Plate.colors
+    val u = LocalUnits.current
     val change = current - start
     PlateCard(modifier.animateContentSize()) {
         Row(Modifier.clickable(onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Eyebrow("Weight")
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(current.clean(), style = PosterType.number.copy(fontSize = 34.sp, lineHeight = 32.sp))
-                    Text(" KG", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
+                    Text(num1(u.weightValue(current)), style = PosterType.number.copy(fontSize = 34.sp, lineHeight = 32.sp))
+                    Text(" ${u.weight.label.uppercase()}", style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
                 }
                 val sign = if (change > 0) "+" else if (change < 0) "−" else "±"
-                Text("$sign${abs(change).clean()} kg since you started · goal ${goal.clean()} kg", style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
+                Text("$sign${u.weight(abs(change))} since you started · goal ${u.weight(goal)}", style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
             }
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -298,7 +332,8 @@ private fun WeightCard(
             )
         }
         Spacer(Modifier.height(10.dp))
-        WeightChart(weights, goal, Modifier.fillMaxWidth().height(if (open) 150.dp else 56.dp))
+        // Under two weights it's a sentence, not a chart: let it grow with the text size instead of clipping.
+        WeightChart(weights, goal, Modifier.fillMaxWidth().let { if (weights.size < 2) it.heightIn(min = 56.dp) else it.height(if (open) 150.dp else 56.dp) })
         Spacer(Modifier.height(10.dp))
         Button(onLog, Modifier.fillMaxWidth()) { Text("Log today’s weight") }
         if (open && weights.isNotEmpty()) {
@@ -307,7 +342,7 @@ private fun WeightCard(
                 HorizontalDivider(color = c.line)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(LocalDate.ofEpochDay(w.day).format(DateTimeFormatter.ofPattern("EEE, MMM d")), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text("${w.kg.clean()} kg", style = MaterialTheme.typography.titleSmall.merge(tab))
+                    Text(u.weight(w.kg), style = MaterialTheme.typography.titleSmall.merge(tab))
                     IconButton({ onDelete(w) }) { Icon(Icons.Rounded.Close, "Delete weigh-in", tint = c.muted) }
                 }
             }
@@ -315,11 +350,18 @@ private fun WeightCard(
     }
 }
 
+/** A day's selfie on its card: shown sharp or blurred, and what a tap does. */
+internal class SelfieThumb(val version: Int, val shown: Boolean, val onTap: () -> Unit)
+
 /** One day: eaten vs target, hit or missed, what was eaten, and the rest of the day's numbers. */
 @Composable
-private fun DayCard(d: DaySummary, target: Int, onOpen: () -> Unit, modifier: Modifier) {
+private fun DayCard(day: DaySummary, target: Int, onOpen: () -> Unit, modifier: Modifier, selfie: SelfieThumb? = null) {
+    // A broken number (not a number, or infinite) must never close the app: show it as 0.
+    fun ok(v: Float) = if (v.isNaN() || v.isInfinite()) 0f else v
+    val d = day.copy(kcal = ok(day.kcal), protein = ok(day.protein), carbs = ok(day.carbs), fat = ok(day.fat), foods = day.foods.map { it.first to ok(it.second) })
     val c = Plate.colors
-    val color = statusColor(d.status, c)
+    val u = LocalUnits.current
+    val strong = StatusColors.strong(d.status, c)
     val diff = (d.kcal - target).roundToInt()
     val badge = when (d.status) {
         DayStatus.ON_TARGET -> "✓ On target"
@@ -333,38 +375,60 @@ private fun DayCard(d: DaySummary, target: Int, onOpen: () -> Unit, modifier: Mo
         LocalDate.now().toEpochDay() - 1 -> "Yesterday"
         else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
     }
-    PlateCard(modifier.clickable(onClick = onOpen), padding = 16.dp) {
+    // The whole card takes the day's colour, lightly; the badge and bar carry it strong.
+    PlateCard(modifier.clickable(onClick = onOpen), padding = 16.dp, color = StatusColors.soft(d.status, c)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             Text(
-                badge, style = MaterialTheme.typography.labelLarge, color = c.onDay,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 12.dp, vertical = 4.dp),
+                badge, style = MaterialTheme.typography.labelLarge, color = strong,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (d.status == DayStatus.NOT_LOGGED) c.track else c.card)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("%,d".format(d.kcal.roundToInt()), style = PosterType.number.copy(fontSize = 34.sp, lineHeight = 32.sp))
-            Text(" / %,d KCAL".format(target), style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
-            Spacer(Modifier.weight(1f))
-            if (d.status == DayStatus.ON_TARGET && diff < 0) {
-                Text("%,d left".format(-diff), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
+        val numbers: @Composable () -> Unit = {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("%,d".format(d.kcal.roundToInt()), style = PosterType.number.copy(fontSize = 34.sp, lineHeight = 32.sp))
+                Text(" / %,d KCAL".format(target), style = PosterType.index, color = c.muted, modifier = Modifier.padding(bottom = 3.dp))
+                Spacer(Modifier.weight(1f))
+                if (d.status == DayStatus.ON_TARGET && diff < 0) {
+                    Text("%,d left".format(-diff), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
+                }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        // Bar: filled to eaten / target, capped at 125% with the target marked.
-        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.track)) {
-            Box(Modifier.fillMaxWidth((d.kcal / (target * 1.25f)).coerceIn(0f, 1f)).height(10.dp).clip(CircleShape).background(color))
-            Box(Modifier.fillMaxWidth(0.8f).height(10.dp)) {
-                Box(Modifier.align(Alignment.CenterEnd).width(2.dp).height(10.dp).background(c.ink.copy(alpha = 0.6f)))
+            Spacer(Modifier.height(6.dp))
+            // Bar: filled to eaten / target, capped at 125% with the target marked.
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.card.copy(alpha = 0.7f))) {
+                Box(Modifier.fillMaxWidth((d.kcal / (target * 1.25f)).coerceIn(0f, 1f)).height(10.dp).clip(CircleShape).background(strong))
+                Box(Modifier.fillMaxWidth(0.8f).height(10.dp)) {
+                    Box(Modifier.align(Alignment.CenterEnd).width(2.dp).height(10.dp).background(c.ink.copy(alpha = 0.6f)))
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            val bits = buildList {
+                add("P ${d.protein.roundToInt()} g · C ${d.carbs.roundToInt()} g · F ${d.fat.roundToInt()} g")
+                if (d.waterMl > 0) add("💧 ${u.volume(d.waterMl)}")
+                d.weightKg?.let { add("⚖ ${u.weight(it)}") }
+            }
+            Text(bits.joinToString("   "), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
         }
-        Spacer(Modifier.height(10.dp))
-        val bits = buildList {
-            add("P ${d.protein.roundToInt()} g · C ${d.carbs.roundToInt()} g · F ${d.fat.roundToInt()} g")
-            if (d.waterMl > 0) add("💧 %,d ml".format(d.waterMl))
-            d.weightKg?.let { add("⚖ ${it.clean()} kg") }
+        if (selfie == null) numbers()
+        else Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // That day's selfie, on the left: blurred until tapped, tap again to blur it.
+            Box(
+                Modifier.width(76.dp).aspectRatio(4f / 5f).clip(RoundedCornerShape(14.dp)).clickable(
+                    onClickLabel = if (selfie.shown) "Hide selfie" else "Show selfie", onClick = selfie.onTap,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.mrboora.plate.ui.components.SelfiePicture(
+                    d.day, selfie.version, revealed = selfie.shown, locked = false, onReveal = selfie.onTap,
+                    modifier = Modifier.fillMaxSize(), badge = false,
+                )
+                if (!selfie.shown) Icon(Icons.Rounded.Visibility, null, tint = c.card, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f).padding(bottom = 2.dp)) { numbers() }
         }
-        Text(bits.joinToString("   "), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted)
         if (d.foods.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             val names = d.foods.take(4).joinToString(" · ") { it.first }
@@ -376,7 +440,8 @@ private fun DayCard(d: DaySummary, target: Int, onOpen: () -> Unit, modifier: Mo
             if (d.status == DayStatus.OVER) {
                 val (name, kcal) = d.foods.first()
                 Text(
-                    "Biggest: $name (%,d kcal)".format(kcal.roundToInt()),
+                    // The name goes next to the number, never inside the pattern: "Milk 2%" would break it.
+                    "Biggest: $name (" + "%,d kcal)".format(kcal.roundToInt()),
                     style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -55,6 +55,16 @@ jobs:
             echo "versionCode $code is not above the published $published: tests only, no release."
           fi
 
+      - name: Stage the new version in latest.json for the tests (rewritten at publish)
+        if: steps.v.outputs.release == 'true'
+        run: |
+          python3 - "${{ steps.v.outputs.code }}" "${{ steps.v.outputs.name }}" <<'PY'
+          import json, sys
+          data = json.load(open("release/latest.json", encoding="utf-8"))
+          data.update(versionCode=int(sys.argv[1]), versionName=sys.argv[2])
+          json.dump(data, open("release/latest.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+          PY
+
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
@@ -82,44 +92,46 @@ jobs:
 
       - name: Build the release APK
         if: steps.v.outputs.release == 'true'
+        env:
+          FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
         run: ./gradlew --no-daemon assembleRelease
 
-      - name: Sign with key rotation (installs over pre-2.0 versions)
+      # Plate's key alone, like the test builds. The old two-key signing with the debug-key lineage
+      # made Play Protect call 2.15.18 "harmful"; test builds signed this way install over 2.14.2.
+      - name: Sign with Plate's key only (v2 + v3, no v1, no lineage)
         if: steps.v.outputs.release == 'true'
         env:
-          OLD_KEYSTORE_B64: ${{ secrets.PLATE_OLD_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.PLATE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.PLATE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.PLATE_KEY_PASSWORD }}
         run: |
-          # Plate moved from its original key to its release key in 2.0.1. Signing with both keys
-          # and release/plate.lineage lets Android 9+ accept the new key as the old key's successor,
-          # and Android 8 keep seeing the old key, so every older install can update in place.
-          if [ -z "$OLD_KEYSTORE_B64" ]; then
-            echo "::error::PLATE_OLD_KEYSTORE_BASE64 is missing, so this build couldn't install over older versions of Plate."
-            exit 1
-          fi
-          KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"; export KEY_PASSWORD
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          printf '%s' "$OLD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/old.keystore"
-          "$apksigner" sign \
-            --ks "$RUNNER_TEMP/old.keystore" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android \
-            --next-signer --ks "$RUNNER_TEMP/plate.keystore" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
-            --lineage release/plate.lineage --rotation-min-sdk-version 28 \
-            --out "$RUNNER_TEMP/rotated.apk" app/build/outputs/apk/release/app-release.apk
-          mv "$RUNNER_TEMP/rotated.apk" app/build/outputs/apk/release/app-release.apk
-          rm -f "$RUNNER_TEMP/old.keystore"
+          if "$apksigner" sign \
+            --ks "$RUNNER_TEMP/plate.keystore" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --out "$RUNNER_TEMP/signed.apk" app/build/outputs/apk/release/app-release.apk; then
+            mv "$RUNNER_TEMP/signed.apk" app/build/outputs/apk/release/app-release.apk
+          else
+            # Same as the test builds: Gradle already signed it with Plate's key; the next step checks.
+            echo "::warning::apksigner could not re-sign; using the APK Gradle signed with Plate's key (checked next)."
+          fi
+          rm -f "$RUNNER_TEMP"/*.idsig app/build/outputs/apk/release/*.idsig
 
-      - name: Check it's signed with Plate's key
+      - name: Check it's signed with Plate's key and nothing else
         if: steps.v.outputs.release == 'true'
         run: |
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          actual=$("$apksigner" verify --print-certs --min-sdk-version 28 app/build/outputs/apk/release/app-release.apk | grep -oP 'SHA-256 digest: \K[0-9a-f]+' | head -1)
+          out=$("$apksigner" verify -v --print-certs app/build/outputs/apk/release/app-release.apk)
+          echo "$out" | grep -E 'Verified using|Number of signers|DN:|SHA-256'
           expected=$(tr -d ' \n' < release/signing-cert-sha256.txt)
-          echo "Signed with $actual"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::The APK is not signed with Plate's release key (expected $expected). Nothing was published."
-            exit 1
+          signers=$(echo "$out" | grep -oP 'Number of signers: \K[0-9]+')
+          digests=$(echo "$out" | grep -oP 'certificate SHA-256 digest: \K[0-9a-f]+' | sort -u)
+          if [ "$signers" != "1" ] || [ "$digests" != "$expected" ]; then
+            echo "::error::Not signed with Plate's key alone (expected $expected). Nothing was published."; exit 1
+          fi
+          if echo "$out" | grep -q 'Verified using v1 scheme (JAR signing): true'; then
+            echo "::error::Unexpected v1 signature. Nothing was published."; exit 1
           fi
 
       - name: Publish the update
@@ -135,4 +147,4 @@ jobs:
 
       - name: Remove the key from the runner
         if: always()
-        run: rm -f "$RUNNER_TEMP/plate.keystore" "$RUNNER_TEMP/old.keystore" local.properties
+        run: rm -f "$RUNNER_TEMP/plate.keystore" local.properties

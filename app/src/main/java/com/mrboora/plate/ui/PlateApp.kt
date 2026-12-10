@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -66,12 +67,15 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 @Composable
 fun PlateApp(vm: PlateViewModel = viewModel()) {
     val state by vm.profileState.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(Plate.colors.ground)) {
-        when (val s = state) {
-            ProfileState.Loading -> Unit
-            is ProfileState.Ready ->
-                if (s.profile == null) OnboardingScreen { vm.saveProfile(it, logWeight = true) }
-                else Main(vm, s.profile)
+    val units by vm.units.collectAsStateWithLifecycle()
+    androidx.compose.runtime.CompositionLocalProvider(com.mrboora.plate.ui.components.LocalUnits provides units) {
+        Box(Modifier.fillMaxSize().background(Plate.colors.ground)) {
+            when (val s = state) {
+                ProfileState.Loading -> Unit
+                is ProfileState.Ready ->
+                    if (s.profile == null) OnboardingScreen(onUnits = vm::setUnits) { vm.saveProfile(it, logWeight = true) }
+                    else Main(vm, s.profile)
+            }
         }
     }
 }
@@ -81,6 +85,29 @@ fun PlateApp(vm: PlateViewModel = viewModel()) {
 private fun Main(vm: PlateViewModel, profile: Profile) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
+    // Which screen is open, for a crash report (no content, just the screen's name).
+    com.mrboora.plate.data.CrashLog.screen = backStack?.destination?.route.orEmpty()
+    // Plate closed by itself last time: offer to send what went wrong (only if the user taps Send).
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.mrboora.plate.data.CrashLog.take(appContext)) }
+    crash?.let { report ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { crash = null },
+            title = { Text("Plate closed unexpectedly") },
+            text = { Text("It saved what went wrong: the error, the screen and your phone model. No food, weight or photos. Send it so it can be fixed?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    crash = null
+                    val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                        .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.mrboora.plate.data.Requests.EMAIL))
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Plate crash report")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, report)
+                    runCatching { appContext.startActivity(email) }
+                }) { Text("Send report") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ crash = null }) { Text("Not now") } },
+        )
+    }
     val route = backStack?.destination?.route
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -92,10 +119,14 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val weights by vm.weights.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val recent by vm.recentFoods.collectAsStateWithLifecycle()
+    val myDishes by vm.myDishes.collectAsStateWithLifecycle()
+    val country by vm.country.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     val updateCardHidden by vm.updateCardHidden.collectAsStateWithLifecycle()
     val currentKg = vm.currentWeight.collectAsStateWithLifecycle().value ?: profile.weightKg
     val waterContainers by vm.waterContainers.collectAsStateWithLifecycle()
+    val units by vm.units.collectAsStateWithLifecycle()
+    val requests by vm.requests.collectAsStateWithLifecycle()
     val todayMeals by vm.todayEntries.collectAsStateWithLifecycle()
     val workoutsByDay by vm.workoutsByDay.collectAsStateWithLifecycle()
     val todayWater by vm.todayWaterMl.collectAsStateWithLifecycle()
@@ -103,11 +134,48 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val selfieDays by vm.selfieDays.collectAsStateWithLifecycle()
     val selfieVersion by vm.selfieVersion.collectAsStateWithLifecycle()
     val selfiesShown by vm.selfiesUnlocked.collectAsStateWithLifecycle()
+    val bodyCheck by vm.bodyCheck.collectAsStateWithLifecycle()
+    val burnFactor by vm.burnFactor.collectAsStateWithLifecycle()
+    val skippedDays by vm.skippedDays.collectAsStateWithLifecycle()
+    // The missed-days sheet shows once per app open; "Decide later" hides it until next time.
+    var missedLater by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    // What to do once the person has answered (allowed or not), for a switch that needs notifications.
+    var notifyThen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<((Boolean) -> Unit)?>(null) }
+    fun answered(granted: Boolean) { notifyThen?.invoke(granted); notifyThen = null }
     val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) { granted -> answered(granted) }
+    // Earn the yes before asking: Plate's own reason first, Android's prompt only after "Yes".
+    var notifyAsk by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null) }
+    /** [force]: the person just turned on something that needs notifications, so ask even if they said Not now here before. */
+    fun askNotify(spot: String, reason: String, force: Boolean = false, then: ((Boolean) -> Unit)? = null) {
+        if (com.mrboora.plate.data.NotifyAsk.needed(context) && (force || !com.mrboora.plate.data.NotifyAsk.declined(context, spot))) {
+            notifyThen = then
+            notifyAsk = spot to reason
+        }
+    }
+    notifyAsk?.let { (spot, reason) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { notifyAsk = null; answered(false) },
+            title = { Text("Turn on notifications?") },
+            text = { Text(reason) },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    notifyAsk = null
+                    notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text("Yes, tell me") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ notifyAsk = null; com.mrboora.plate.data.NotifyAsk.decline(context, spot); answered(false) }) { Text("Not now") }
+            },
+        )
+    }
+    // After a few days of real use: updates are worth a note.
+    androidx.compose.runtime.LaunchedEffect(history.count { it.kcal > 0f } >= 3) {
+        if (history.count { it.kcal > 0f } >= 3) askNotify("updates", "Get a note when a new version of Plate is ready? It installs from inside the app, when you choose.")
+    }
 
     // One-off messages from the app (e.g. "removed the old installer").
     val notice by vm.notice.collectAsStateWithLifecycle()
@@ -192,7 +260,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
         vm.goToToday()
         when (s) {
             com.mrboora.plate.widget.Shortcuts.WATER -> {
-                val b = com.mrboora.plate.data.WaterContainers.buttons(waterContainers).first()
+                val b = com.mrboora.plate.data.WaterContainers.buttons(waterContainers, units).first()
                 vm.addWater(b.ml)
                 snackbar.showSnackbar("Added ${b.ml} ml of water", withDismissAction = true)
             }
@@ -205,22 +273,57 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
         }
     }
 
-    /** Saves the request (so we can notify when it's added) and opens a pre-filled email. */
-    fun sendRequest(restaurant: String, item: String) {
-        vm.saveRequest(restaurant, item)
-        if (android.os.Build.VERSION.SDK_INT >= 33) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        val what = listOf(restaurant, item).filter { it.isNotBlank() }.joinToString(" – ")
+    // ---- Food requests. Plate can't see whether the email was sent, so it asks when you come back,
+    // and only then saves the request (Profile's "Waiting") and offers a heads-up when it's in.
+    // Before (test 2.15.24), a discarded email still showed as Waiting, and the notification
+    // question popped up behind the email app.
+    var sentCheck by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
+    var awaitingEmail by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
+    fun requestLabel(restaurant: String, item: String, details: String) =
+        listOf(item, restaurant).filter { it.isNotBlank() }.joinToString(" from ").ifBlank { details.take(40) }
+    fun keepRequest(restaurant: String, item: String, details: String) {
+        vm.saveRequest(restaurant, item, details)
+        askNotify("requests", "Want a heads-up when “${requestLabel(restaurant, item, details)}” is in Plate? You'll see it straight away and can add it in one tap.")
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            // Back from the email app: ask whether it went.
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaitingEmail != null) { sentCheck = awaitingEmail; awaitingEmail = null }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    sentCheck?.let { (restaurant, item, details) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { sentCheck = null },
+            title = { Text("Did the request go?") },
+            text = { Text("Plate can't see your email app. If you sent it, Plate keeps “${requestLabel(restaurant, item, details)}” under Your requests on Profile and watches for it.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({ sentCheck = null; keepRequest(restaurant, item, details) }) { Text("Yes, I sent it") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ sentCheck = null }) { Text("No") } },
+        )
+    }
+
+    /** Opens a pre-filled email; the request is saved once you say it was sent. */
+    fun sendRequest(restaurant: String, item: String, details: String) {
+        val what = requestLabel(restaurant, item, details)
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
             .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(com.mrboora.plate.data.Requests.EMAIL))
             .putExtra(android.content.Intent.EXTRA_SUBJECT, "Plate food request: $what")
             .putExtra(
                 android.content.Intent.EXTRA_TEXT,
-                "Please add this to Plate:\n\nRestaurant: ${restaurant.ifBlank { "-" }}\nFood/item: ${item.ifBlank { "-" }}\n\nPlate $version",
+                "Please add this to Plate:\n\nFood: ${item.ifBlank { "-" }}\nRestaurant: ${restaurant.ifBlank { "- (not from a restaurant)" }}" +
+                    (if (details.isNotBlank()) "\nDetails: ${details.trim()}" else "") + "\n\nPlate $version",
             )
         try {
+            awaitingEmail = listOf(restaurant, item, details)
             context.startActivity(email)
         } catch (e: android.content.ActivityNotFoundException) {
+            // No email app: nothing was sent, but keep the request so the phone still watches for it.
+            awaitingEmail = null
+            keepRequest(restaurant, item, details)
             scope.launch { snackbar.showSnackbar("No email app found. Request saved; email ${com.mrboora.plate.data.Requests.EMAIL}.") }
         }
     }
@@ -251,8 +354,12 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
             }
         },
     ) { pad ->
-        val content = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 8.dp)
-        NavHost(nav, startDestination = Tab.TODAY.route) {
+        // The status bar stays clear: lists stop below it instead of scrolling under the clock, where
+        // a row can't be tapped (test 2.15.24: Profile's "Body weight kg / lb" under the status bar).
+        val content = PaddingValues(bottom = pad.calculateBottomPadding() + 8.dp)
+        NavHost(nav, startDestination = Tab.TODAY.route, modifier = Modifier.padding(top = pad.calculateTopPadding())
+            // Consumed, so screens with their own statusBarsPadding (Add food, builders) don't add it twice.
+            .consumeWindowInsets(PaddingValues(top = pad.calculateTopPadding()))) {
             composable(Tab.TODAY.route) {
                 TodayScreen(
                     profile, targets, day, entries, water, content,
@@ -261,7 +368,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onDelete = { e ->
                         vm.deleteEntry(e)
                         scope.launch {
-                            if (snackbar.showSnackbar("Removed ${e.name}", "Undo", withDismissAction = true) == SnackbarResult.ActionPerformed) {
+                            // Long, not the default for a snackbar with an action (until dismissed): it stayed for minutes in test 2.15.24.
+                            if (snackbar.showSnackbar("Removed ${e.name}", "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                                 vm.restoreEntry(e)
                             }
                         }
@@ -273,6 +381,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onUpdateTap = { update?.let { vm.showUpdate(); com.mrboora.plate.data.AppUpdates.oneTap(context, it) } },
                     waterContainers = waterContainers,
                     onSaveContainers = vm::saveWaterContainers,
+                    onSetEstimate = vm::setEstimateKcal,
                     selfie = {
                         val has = day in selfieDays
                         // Past days only show a card when there's a photo, to keep old diaries tidy.
@@ -292,6 +401,18 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                         }
                     },
                 )
+                // Unlogged days in the last week (mockup "Missed a day?"): asked once, on today's page.
+                val today0 = PlateViewModel.today()
+                val missed = remember(history, skippedDays) { com.mrboora.plate.data.MissedDays.missed(history, today0, skippedDays) }
+                if (!missedLater && day == today0 && missed.isNotEmpty() && !com.mrboora.plate.data.MissedDays.putOffToday(context, today0)) {
+                    com.mrboora.plate.ui.screens.MissedDaysSheet(
+                        missed, history, com.mrboora.plate.data.Forecast.halfLoggedBelow(profile, currentKg),
+                        onSkip = vm::skipDay,
+                        onUse = { d, e -> vm.useEstimate(d, e) },
+                        onLogNow = { d -> missedLater = true; vm.showDay(d) },
+                        onLater = { missedLater = true; com.mrboora.plate.data.MissedDays.putOff(context, today0) },
+                    )
+                }
             }
             composable(Tab.PROGRESS.route) {
                 // The weight dialog opens once from the shortcut, then the flag is cleared.
@@ -299,12 +420,23 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                 ProgressScreen(
                     profile, targets, weights, history, content, vm::logWeight, vm::deleteWeight,
                     startLogging = openWeightLog,
+                    selfieDays = selfieDays.toSet(), selfieVersion = selfieVersion,
+                    selfiesUnlocked = selfiesShown, onUnlockSelfies = revealSelfies,
                     selfies = {
                         com.mrboora.plate.ui.components.SelfieProgressCard(
                             selfieDays,
                             onCompare = { if (selfiesShown) comparing = true else { compareAfterUnlock = true; revealSelfies() } },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
+                    },
+                    logScale = { addWeight ->
+                        bodyCheck?.let { r ->
+                            com.mrboora.plate.ui.screens.LogScaleCard(
+                                r, profile, currentKg, burnFactor, PlateViewModel.today(),
+                                onApply = vm::applyBurnFactor, onAddWeight = addWeight,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
                     },
                     onOpenDay = { d ->
                         vm.showDay(d)
@@ -317,9 +449,14 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
             }
             composable(Tab.PROFILE.route) {
                 ProfileScreen(
-                    profile, targets, currentKg, weights.firstOrNull()?.kg ?: profile.weightKg, content,
+                    profile, targets, currentKg, com.mrboora.plate.data.StartWeight.get(context) ?: weights.firstOrNull()?.kg ?: profile.weightKg, content,
                     onEdit = { nav.navigate("edit") },
                     onReset = vm::resetAll,
+                    onUnits = vm::setUnits,
+                    country = country,
+                    onCountry = vm::setCountry,
+                    requests = requests, requestFood = vm::requestFood, onLogRequest = { r, f -> vm.logRequest(r, f) }, onCheckRequests = { vm.checkRequests() }, onDeleteRequest = vm::deleteRequest,
+                    burnFactor = burnFactor, onUndoBurn = vm::clearBurnFactor,
                     onCleanInstallers = {
                         runCatching { pickInstallers.launch(arrayOf("application/vnd.android.package-archive")) }
                             .onFailure { scope.launch { snackbar.showSnackbar("No file manager found to pick the files.") } }
@@ -341,8 +478,15 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                                 if (on) vm.lockSelfies()
                             },
                             onReminder = { on, h ->
-                                if (on && android.os.Build.VERSION.SDK_INT >= 33) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                com.mrboora.plate.data.Selfies.setReminder(context, on, h); selfieReminder = on; selfieHour = h
+                                fun apply(v: Boolean) { com.mrboora.plate.data.Selfies.setReminder(context, v, h); selfieReminder = v; selfieHour = h }
+                                if (on && com.mrboora.plate.data.NotifyAsk.needed(context)) {
+                                    // The reminder switches on only once notifications are allowed: in test 2.15.24 it
+                                    // stayed on after "Don't allow", promising a nudge that could never show.
+                                    askNotify("selfie", "A nudge at ${if (h == 0) 12 else if (h > 12) h - 12 else h} ${if (h < 12) "AM" else "PM"} if you haven't taken today's selfie. It needs notifications on.", force = true) { granted ->
+                                        apply(granted)
+                                        if (!granted) scope.launch { snackbar.showSnackbar("The daily reminder needs notifications. You can allow them for Plate in your phone's Settings.") }
+                                    }
+                                } else apply(on)
                             },
                             onDeleteAll = {
                                 vm.lockSelfies()
@@ -370,7 +514,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     shelfFoods = vm::shelfFoods,
                     foodTypes = vm::foodTypes,
                     didYouMean = vm::didYouMean,
-                    onRequest = { restaurant, item -> sendRequest(restaurant, item) },
+                    onRequest = { restaurant, item, details -> sendRequest(restaurant, item, details) },
                     onCreate = { vm.createFood(it) },
                     onForget = { vm.forgetFood(it) },
                     onAdd = { food, g -> vm.addEntry(meal, food, g) },
@@ -380,6 +524,12 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onSaveMix = { food, count -> vm.saveMix(meal, food, count) },
                     parseMix = vm::parseMix,
                     onRemember = vm::rememberReading,
+                    searchMine = vm::searchMine,
+                    myDishes = myDishes,
+                    alreadyHave = vm::alreadyHave,
+                    dishes = vm.dishes,
+                    country = country,
+                    onAddOnce = { food, n -> vm.addEntry(meal, food, n, remember = false) },
                 )
             }
             composable("edit") {
@@ -394,7 +544,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     },
                 ) { p ->
                     Column(Modifier.padding(p).imePadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                        ProfileForm(profile.copy(weightKg = currentKg), "Save changes") { updated ->
+                        ProfileForm(profile.copy(weightKg = currentKg), "Save changes", onUnits = vm::setUnits) { updated ->
                             // A changed weight on this form counts as today's weigh-in.
                             vm.saveProfile(updated, logWeight = updated.weightKg != currentKg)
                             nav.popBackStack()

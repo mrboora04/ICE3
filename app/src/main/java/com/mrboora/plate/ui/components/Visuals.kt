@@ -1,5 +1,6 @@
 package com.mrboora.plate.ui.components
 
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -108,14 +110,20 @@ fun ProgressRing(
 }
 
 @Composable
-fun PlateCard(modifier: Modifier = Modifier, padding: Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
+fun PlateCard(
+    modifier: Modifier = Modifier,
+    padding: Dp = 18.dp,
+    /** The card's fill: Plate's card colour, or a day's status colour. */
+    color: Color = Plate.colors.card,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val c = Plate.colors
     Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(c.card)
-            .border(1.dp, c.line, RoundedCornerShape(24.dp))
+            .background(color)
+            .border(1.dp, if (color == c.card) c.line else color, RoundedCornerShape(24.dp))
             .padding(padding),
         content = content,
     )
@@ -124,7 +132,7 @@ fun PlateCard(modifier: Modifier = Modifier, padding: Dp = 18.dp, content: @Comp
 /** Small uppercase label, like the mono eyebrows in the design. */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = Plate.colors.muted) {
-    Text(text.uppercase(), modifier, style = MaterialTheme.typography.labelSmall, color = color)
+    WholeWordsText(text.uppercase(), modifier, style = MaterialTheme.typography.labelSmall, color = color)
 }
 
 /** A gently pulsing status dot. */
@@ -134,4 +142,75 @@ fun PulseDot(color: Color, modifier: Modifier = Modifier) {
         1f, 0.25f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "pulseA",
     )
     Box(modifier.size(8.dp).alpha(a).clip(CircleShape).background(color))
+}
+
+/**
+ * Text that never breaks inside a word ("EATE / N"). With the phone's biggest text on a small
+ * screen, a label shrinks just enough for its longest word to fit (down to 60%); it still wraps
+ * between words.
+ */
+@Composable
+fun WholeWordsText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default,
+    color: Color = Color.Unspecified,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val max = constraints.maxWidth
+        val longest = remember(text) { text.split(' ', '\n').maxByOrNull { it.length }.orEmpty() }
+        val scale = remember(longest, style, max) {
+            if (max == androidx.compose.ui.unit.Constraints.Infinity || longest.isEmpty()) 1f
+            else generateSequence(1f) { it - 0.05f }.takeWhile { it >= 0.6f }.firstOrNull { s ->
+                measurer.measure(longest, style.copy(fontSize = style.fontSize * s, letterSpacing = style.letterSpacing * s), softWrap = false).size.width <= max
+            } ?: 0.6f
+        }
+        Text(text, style = if (scale == 1f) style else style.copy(fontSize = style.fontSize * scale, letterSpacing = style.letterSpacing * scale), color = color)
+    }
+}
+
+/**
+ * One line of text that shrinks (down to 60%) rather than wrap, for short figures like "36 / 131 g"
+ * that read wrong when split. Past 60% it ends with an ellipsis.
+ */
+@Composable
+fun OneLineText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default,
+    color: Color = Color.Unspecified,
+) {
+    // Like Text: fill in what the style leaves unset (font size, spacing) from the theme first, or
+    // scaling an Unspecified size throws.
+    val full = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val max = constraints.maxWidth
+        fun scaled(s: Float) = full.copy(
+            fontSize = if (full.fontSize.isSpecified) full.fontSize * s else full.fontSize,
+            letterSpacing = if (full.letterSpacing.isSpecified) full.letterSpacing * s else full.letterSpacing,
+        )
+        val scale = remember(text, full, max) {
+            if (max == androidx.compose.ui.unit.Constraints.Infinity || text.isEmpty()) 1f
+            else generateSequence(1f) { it - 0.05f }.takeWhile { it >= 0.6f }.firstOrNull { s ->
+                measurer.measure(text, scaled(s), softWrap = false).size.width <= max
+            } ?: 0.6f
+        }
+        Text(
+            text,
+            style = if (scale == 1f) full else scaled(scale),
+            color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Lets text inside grow with the phone's text size only up to [max] (for fixed-height bars). */
+@Composable
+fun CappedText(max: Float, content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    if (d.fontScale <= max) content()
+    else androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, max),
+    ) { content() }
 }

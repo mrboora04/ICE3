@@ -11,6 +11,41 @@ object Spelling {
     fun words(text: String): List<String> =
         text.lowercase().replace("'", "").replace("’", "").split(split).filter { it.length >= 3 }
 
+    /**
+     * The same word, typed a little wrong: a start of it ("gaj" for "gajar"), the same letters in
+     * another order ("garaj"), or one letter off ("gajer").
+     */
+    fun close(typed: String, word: String): Boolean {
+        if (word.startsWith(typed)) return true
+        if (typed.length >= 4 && typed.length == word.length && typed.toList().sorted() == word.toList().sorted()) return true
+        return typed.length >= 4 && distance(typed, word) <= 1
+    }
+
+    /**
+     * A search word inside a food's name. Words match anywhere ("capp" in "cappuccino"); a number
+     * matches only as a whole number: "6%" is in "beer 6%" but not in "9.6%", and "2" isn't in "12".
+     */
+    fun containsTerm(hay: String, term: String): Boolean =
+        if (term.first().isDigit()) Regex("""(?<![\d.])${Regex.escape(term)}(?![\d])""").containsMatchIn(hay) else hay.contains(term)
+
+    /**
+     * How many of the search words a food's name has: found inside it ("capp" in "cappuccino"),
+     * or a word of it typed a little wrong ("crueller" for "cruller").
+     */
+    fun matched(hay: String, terms: List<String>): Int {
+        val words = words(hay)
+        return terms.count { t -> containsTerm(hay, t) || (t.length >= 4 && !t.first().isDigit() && words.any { close(t, it) }) }
+    }
+
+    /**
+     * Whether a food shows up for a search: every word, or for 3 words or more, all but one, so an
+     * extra word ("chocolate **honey** cruller") still finds "Chocolate Cruller Donut".
+     */
+    fun enough(score: Int, terms: Int): Boolean = score == terms || (terms >= 3 && score >= terms - 1)
+
+    /** Numbers in a request or a name, as whole tokens: "6% beer" → ["6"], "9.6%" → ["9.6"]. */
+    fun numbers(text: String): List<String> = Regex("""\d+(?:\.\d+)?""").findAll(text).map { it.value }.toList()
+
     /** Optimal string alignment distance: insertions, deletions, substitutions and swaps. */
     fun distance(a: String, b: String): Int {
         val d = Array(a.length + 1) { IntArray(b.length + 1) }

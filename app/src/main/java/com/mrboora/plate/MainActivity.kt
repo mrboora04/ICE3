@@ -14,14 +14,29 @@ class MainActivity : ComponentActivity() {
         com.mrboora.plate.data.MenuUpdates.schedule(this)
         takeUpdateRequest(intent)
         takeShortcut(intent)
+        takeInstallStatus(intent)
         com.mrboora.plate.widget.Shortcuts.publish(this)
-        setContent { PlateTheme { PlateApp() } }
+        // Plate's words are English, so the layout stays left-to-right on Arabic, Hebrew and Urdu phones.
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) { PlateTheme { PlateApp() } }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         takeUpdateRequest(intent)
         takeShortcut(intent)
+        takeInstallStatus(intent)
+    }
+
+    /** Android's installer answering: show its confirm screen, or why the update didn't install. */
+    private fun takeInstallStatus(intent: android.content.Intent?) {
+        if (intent?.action == com.mrboora.plate.data.AppUpdates.ACTION_STATUS) {
+            com.mrboora.plate.data.AppUpdates.onStatus(this, intent)
+            intent.action = android.content.Intent.ACTION_MAIN
+        }
     }
 
     /** Opened from a long-press shortcut: the app acts on it once it's ready. */

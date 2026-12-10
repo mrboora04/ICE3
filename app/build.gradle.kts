@@ -24,8 +24,13 @@ android {
         applicationId = "com.mrboora.plate"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "2.14.2"
+        versionCode = 74
+        versionName = "2.16.0"
+        // Where the app looks for updates: main for releases; test builds pass
+        // -Pplate.updateBranch=<test branch> so updates can be tried before a release.
+        buildConfigField("String", "UPDATE_BRANCH", "\"${project.findProperty("plate.updateBranch") ?: "main"}\"")
+        // Free USDA FoodData Central key (api.data.gov) for online search; blank uses the shared DEMO_KEY.
+        buildConfigField("String", "FDC_API_KEY", "\"${project.findProperty("plate.fdcKey") ?: System.getenv("FDC_API_KEY") ?: ""}\"")
     }
 
     signingConfigs {
@@ -48,7 +53,7 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 
 
     compileOptions {
@@ -59,7 +64,11 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath) }
+        unitTests.all {
+            it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
+            // Screenshots through Android's hardware copy, so layers (shared transitions) are drawn too.
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        }
     }
 }
 

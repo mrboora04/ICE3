@@ -37,6 +37,8 @@ object MixParser {
         val said: String = "",
         /** True when the user's own remembered reading was used. */
         val usual: Boolean = false,
+        /** The app worked out this amount (a share of the dish); the user didn't give it. */
+        val reasoned: Boolean = false,
     )
 
     /** A dish such as a pizza: its size, and how many slices it's cut into. */
@@ -50,6 +52,8 @@ object MixParser {
         val template: Templates.Template? = null,
         /** The template size that was typed ("Big" for "large coffee"), if any. */
         val sizeLabel: String? = null,
+        /** The dish word as typed ("sabzi", "stew"), for its name. */
+        val word: String? = null,
     ) {
         /** The base is the liquid there's most of; any other milk, yogurt or drink is an ingredient. */
         val base: Item? get() = items.filter { it.isBase }.maxByOrNull { it.ml ?: 0f }
@@ -104,7 +108,7 @@ object MixParser {
         "½" to 0.5f, "¼" to 0.25f, "¾" to 0.75f,
     )
 
-    private val SPLIT = Regex("""\s*(?:,|\+|&|;|\bwith\b|\band\b|\bover\b|\bplus\b|\bthen\b|\btopped\b)\s*""")
+    private val SPLIT = Regex("""\s*(?:,|\+|&|;|\bwith\b|\band\b|\baur\b|\bor\b|\bover\b|\bplus\b|\bthen\b|\btopped\b)\s*""")
     private const val NUM = """(\d+(?:[.,]\d+)?|½|¼|¾|half|an|a|one|two|three|four|five|six|seven|eight|nine|ten)"""
     private const val SIZE = """(?:(small|little|regular|normal|medium|big|large|heaped|heaping|level|full)\s+)?"""
     private const val UNIT =
@@ -140,6 +144,8 @@ object MixParser {
         "topping", "toppings", "size", "slices", "slice", "topped",
         "around", "about", "approx", "approximately", "roughly", "some", "of", "the", "blend", "blended", "mix",
         "fresh", "frozen", "cold", "in", "on", "it", "my", "regular", "normal", "little", "bit", "plain", "fat",
+        // Filler words: "zqxv bhindi thing" must not read "thing" as Wheat Thins crackers (2.15.29 test).
+        "thing", "things", "stuff", "something", "whatever", "dish", "homemade",
     )
 
     /** The food words of a search, without the amount: "peanut butter two spoon" → "peanut butter". */
@@ -207,6 +213,41 @@ object MixParser {
         return pieces.size >= 2 && (WITH_UNIT.containsMatchIn(t) || BARE.containsMatchIn(t))
     }
 
+    /**
+     * One cup: the tadka (onion + tomato, a tenth) and oil go in first, unless named with an
+     * amount; the vegetables named without one share what's left (100 · 50/50 · 40/30/30, paneer
+     * about 30%). Nothing named but the dish word: potato, the everyday one.
+     */
+    private fun reasonVeg(items: MutableList<Item>, guessed: List<Item>, labels: Map<String, String>, foods: Map<String, FoodItem>, tpl: Templates.Template) {
+        fun food(l: String) = labels[l]?.let { foods[it] }
+        fun isGuess(i: Item) = guessed.any { it === i }
+        if (items.none { it.label !in HomeDish.BASE }) food("Potato")?.let { items.add(0, Item("Potato", it, 0f, null, false, "")) }
+        // Meat, fish or egg curries cook in more gravy: a bigger onion-tomato base.
+        val gravy = items.any { tpl.leads[it.label]?.gravy == true }
+        val baseShare = if (gravy) HomeDish.GRAVY_SHARE else HomeDish.TADKA_SHARE
+        val baseEach = HomeDish.CUP_G * baseShare / 2f
+        for (l in listOf("Onion", "Tomato")) {
+            val i = items.indexOfFirst { it.label == l }
+            val how = "the ${if (gravy) "gravy" else "base"}, ${if (gravy) "a quarter" else "a tenth"} of the cup shared with ${if (l == "Onion") "tomato" else "onion"} ≈ ${fmt(baseEach)} g"
+            if (i < 0) food(l)?.let { items += Item(l, it, baseEach, null, false, how) }
+            else if (isGuess(items[i])) items[i] = items[i].copy(grams = baseEach, how = how)
+        }
+        val fat = items.indexOfFirst { it.label == "Oil" || it.label == "Ghee" }
+        val oilHow = "2 tsp a cup (1 tsp ≈ 4.5 g) = ${fmt(HomeDish.OIL_G)} g; change it if you used more or less"
+        if (fat < 0) food("Oil")?.let { items += Item("Oil", it, HomeDish.OIL_G, null, false, oilHow) }
+        else if (isGuess(items[fat])) items[fat] = items[fat].copy(grams = HomeDish.OIL_G, how = oilHow)
+        // What's left of the cup goes to the main ingredients named without an amount.
+        val open = items.filter { it.label !in HomeDish.BASE && (isGuess(it) || it.grams == 0f) }
+        val fixed = items.filter { it !in open }.sumOf { it.grams.toDouble() }.toFloat()
+        val room = (HomeDish.CUP_G - fixed).coerceAtLeast(HomeDish.CUP_G * 0.3f)
+        val split = HomeDish.split(open.map { it.label }, room, tpl.leads)
+        for (o in open) {
+            val g = split[o.label] ?: continue
+            val idx = items.indexOf(o)
+            items[idx] = o.copy(grams = g, reasoned = true, how = "${(g / room * 100).roundToInt()}% of the ${fmt(room.roundToInt().toFloat())} g left in a cup ≈ ${fmt(g.roundToInt().toFloat())} g")
+        }
+    }
+
     private fun clean(text: String): String {
         var t = text.lowercase().replace('-', ' ').replace(Regex("""\s+"""), " ").trim()
         TYPOS.forEach { (k, v) -> t = t.replace(Regex("""\b$k\b"""), v) }
@@ -223,12 +264,14 @@ object MixParser {
      * anything else in Health Canada's file.
      */
     fun parse(
-        text: String,
+        typed: String,
         foods: Map<String, FoodItem>,
         search: (String) -> FoodItem?,
         /** The user's own readings (UserAliases): word → ingredient. */
         usual: Map<String, String> = emptyMap(),
     ): Draft {
+        // "٢ roti" or "२ roti" (a Hindi or Arabic keyboard's digits) reads as "2 roti".
+        val text = Numbers.ascii(typed)
         val pizza = pizzaSize(text)
         // A template (chai, roti meal, sandwich, eggs, rice bowl) brings its own words and amounts.
         val tpl = if (pizza == null && !Mix.isShake(text)) Templates.forText(text) else null
@@ -241,7 +284,9 @@ object MixParser {
         val guessed = mutableListOf<Item>()
         val unknown = mutableListOf<String>()
 
-        for (raw in clean(text).split(SPLIT)) {
+        // "aloo gajar ki sabji", "carrot potato stew": the vegetables are separate items; the dish word is just the dish.
+        val source = if (tpl?.reasoned == true) HomeDish.separate(clean(text), tpl.aliases.map { it.first } + tpl.triggers) else clean(text)
+        for (raw in source.split(SPLIT)) {
             var piece = raw.trim()
             if (piece.isBlank()) continue
 
@@ -279,6 +324,9 @@ object MixParser {
             val words = piece.split(' ').filter { it.isNotBlank() && it !in STOP && it.toFloatOrNull() == null }
             val name = words.joinToString(" ")
             if (name.isBlank()) continue
+            // Just the dish's own word ("sabji", "chai" when it isn't an ingredient): nothing to add.
+            if (tpl != null && (tpl.triggers.any { name == it || name == it + "s" } || words.all { w -> tpl.triggers.any { w == it || w == it + "s" } }) &&
+                tplAliases.none { (a, _) -> a == name }) continue
 
             // Which food.
             val matched = tplAliases.firstOrNull { (alias, _) -> Regex("""\b${Regex.escape(alias)}\b""").containsMatchIn(name) }
@@ -357,6 +405,8 @@ object MixParser {
         }
         // "omelette with 3 eggs": the dish word and "3 eggs" both mean eggs; keep the one with the amount.
         items.removeAll { a -> guessed.any { it === a } && items.any { b -> b !== a && b.label == a.label && guessed.none { it === b } } }
+        // A vegetable dish: the app reasons the amounts for one cup, like a home cook would.
+        if (tpl?.reasoned == true) reasonVeg(items, guessed, labels, foods, tpl)
         // A bare "chai" or "omelette": start from the template's usual recipe.
         if (tpl != null) {
             // Nothing but a base named: the whole usual recipe. Otherwise only the main thing if it's
@@ -421,6 +471,6 @@ object MixParser {
                 sized = sized.filter { !it.isBase && (it.label != "Sugar" || typed(it)) }
             }
         }
-        return Draft(sized, unknown, pizza?.let { Dish(it, crust) }, tpl, sizeLabel)
+        return Draft(sized, unknown, pizza?.let { Dish(it, crust) }, tpl, sizeLabel, tpl?.let { Templates.wordIn(text, it) })
     }
 }

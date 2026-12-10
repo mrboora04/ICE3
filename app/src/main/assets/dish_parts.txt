@@ -1,0 +1,96 @@
+# Dishes people change: their parts and what each change does, as generic estimates (≈).
+# Values are kcal,protein,carbs,fat for one usual serving.
+#
+# dish|id|Title|words that name it (=name: a menu item's own name, like =big mac)|unit|whole dish as usually served (change style only)
+# part|id|Part|words for the part|options
+#   option: Label=kcal,p,c,f@words that pick it#short name   (a * after the label marks the usual one; =0 is no change)
+# fill|id|Filling|words|kcal,p,c,f|on or off|group   (build-your-own: tap for on, again for extra; naming one of a group, like a protein, takes the usual one out)
+# size|id|Label=multiplier;...   (a * marks the usual size)
+# base|id|kcal,p,c,f   (build-your-own: the wrap, bread or greens under the fillings)
+
+dish|burger|Burger|burger,burgers,hamburger,cheeseburger,=big mac,=mcdouble,=quarter pounder,=whopper,=baconator,=dave's single,=teen burger,=mama burger,=papa burger,=uncle burger,=grandpa burger|burger|560,30,40,30
+part|burger|Bun|bun,buns,bread|Bun*=0;Lettuce=-150,-5,-28,-2@lettuce wrap,lettuce bun,wrapped in lettuce,lettuce instead of bun,bunless,no bun,protein style#lettuce wrap
+part|burger|Patty|patty,patties|1*=0;2=250,20,0,19@double patty,2 patties,two patties,double burger,double meat,double cheeseburger,double hamburger#double patty
+part|burger|Cheese|cheese|Yes*=0;No=-70,-4,-1,-6;Extra=70,4,1,6
+part|burger|Mayo|mayo,mayonnaise|Yes*=0;No=-90,0,0,-10
+part|burger|Sauce|sauce,ketchup,special sauce|Less=-15,0,-4,0;Usual*=0;More=15,0,4,0
+part|burger|Bacon|bacon|No*=0;Yes=80,6,0,6
+part|burger|Pickles|pickles,pickle|Yes*=0;No=-5,0,-1,0
+part|burger|Onions|onions,onion|Yes*=0;No=-5,0,-1,0
+
+dish|sandwich|Chicken sandwich|chicken sandwich,chicken sandwiches,chicken burger,=mcchicken,=junior chicken,=chicken deluxe|sandwich|500,28,45,22
+part|sandwich|Bun|bun,bread|Bun*=0;Lettuce=-150,-5,-28,-2@lettuce wrap,lettuce bun,wrapped in lettuce,lettuce instead of bun,bunless,no bun#lettuce wrap
+part|sandwich|Chicken|chicken|Fried*=0;Grilled=-120,2,-15,-9@grilled,grilled chicken#grilled
+part|sandwich|Cheese|cheese|No*=0;Yes=70,4,1,6
+part|sandwich|Mayo|mayo,mayonnaise|Yes*=0;No=-90,0,0,-10
+part|sandwich|Sauce|sauce,spicy sauce|Less=-15,0,-4,0;Usual*=0;More=15,0,4,0
+part|sandwich|Pickles|pickles,pickle|Yes*=0;No=-5,0,-1,0
+
+dish|wrap|Wrap|wrap,wraps,shawarma,=mcwrap,=snack wrap|wrap|550,30,50,25
+part|wrap|Wrap|tortilla,pita|Wrap*=0;Lettuce=-200,-6,-36,-5@lettuce wrap,in lettuce,bowl instead,no wrap,no tortilla#in lettuce
+part|wrap|Garlic sauce|garlic sauce,toum,garlic|Yes*=0;No=-120,0,1,-13;Extra=120,0,1,13
+part|wrap|Hot sauce|hot sauce,spicy|No*=0;Yes=10,0,2,0
+part|wrap|Cheese|cheese|No*=0;Yes=70,4,1,6
+
+dish|burrito|Burrito|burrito,burritos|burrito|
+base|burrito|300,8,50,8
+size|burrito|Small=0.75;Regular*=1;Large=1.3
+fill|burrito|Rice|rice|210,4,40,4|on
+fill|burrito|Beans|beans,black beans,pinto beans|130,8,22,1|on
+fill|burrito|Chicken|chicken|180,32,0,7|on|protein
+fill|burrito|Steak|steak|150,21,1,6|off|protein
+fill|burrito|Beef|beef,ground beef|220,17,2,15|off|protein
+fill|burrito|Tofu|tofu,sofritas|150,8,9,10|off|protein
+fill|burrito|Cheese|cheese|110,6,1,8|on
+fill|burrito|Sour cream|sour cream|110,2,2,9|off
+fill|burrito|Guac|guac,guacamole|230,2,8,22|off
+fill|burrito|Salsa|salsa|25,0,4,0|on
+fill|burrito|Fajita veg|fajita,peppers,fajita veg|20,1,5,0|off
+fill|burrito|Corn|corn,corn salsa|80,3,15,1|off
+
+dish|bowl|Bowl|bowl,burrito bowl,poke bowl,burrito bowls|bowl|
+base|bowl|10,1,2,0
+size|bowl|Small=0.75;Regular*=1;Large=1.3
+fill|bowl|Rice|rice|210,4,40,4|on
+fill|bowl|Beans|beans,black beans|130,8,22,1|on
+fill|bowl|Chicken|chicken|180,32,0,7|on|protein
+fill|bowl|Steak|steak|150,21,1,6|off|protein
+fill|bowl|Tofu|tofu|150,8,9,10|off|protein
+fill|bowl|Salmon|salmon,fish|200,22,0,12|off|protein
+fill|bowl|Cheese|cheese|110,6,1,8|off
+fill|bowl|Sour cream|sour cream|110,2,2,9|off
+fill|bowl|Guac|guac,guacamole,avocado|230,2,8,22|off
+fill|bowl|Salsa|salsa|25,0,4,0|on
+fill|bowl|Lettuce|lettuce,greens|5,0,1,0|on
+fill|bowl|Sauce|sauce,dressing|90,0,4,8|off
+
+dish|salad|Salad|salad,salads|salad|
+base|salad|20,2,4,0
+size|salad|Side=0.6;Regular*=1;Large=1.4
+fill|salad|Chicken|chicken|180,32,0,7|on|protein
+fill|salad|Egg|egg,eggs|70,6,0,5|off
+fill|salad|Cheese|cheese,feta,parmesan|110,6,1,8|off
+fill|salad|Croutons|croutons|60,2,10,2|off
+fill|salad|Bacon|bacon|80,6,0,6|off
+fill|salad|Avocado|avocado|120,1,6,11|off
+fill|salad|Tomato|tomato,tomatoes|10,0,2,0|on
+fill|salad|Cucumber|cucumber|5,0,1,0|on
+fill|salad|Chickpeas|chickpeas|100,5,17,2|off
+fill|salad|Nuts|nuts,walnuts,almonds|170,5,6,15|off
+fill|salad|Dressing|dressing,vinaigrette,ranch|150,0,4,15|on
+
+dish|sub|Sub|sub,subs,sub sandwich,hoagie|sub|
+base|sub|200,8,38,2
+size|sub|6 inch*=1;Footlong=2
+fill|sub|Turkey|turkey|50,9,1,1|on|protein
+fill|sub|Chicken|chicken|80,14,1,2|off|protein
+fill|sub|Ham|ham|60,8,2,2|off|protein
+fill|sub|Tuna|tuna|200,10,0,17|off|protein
+fill|sub|Cheese|cheese|40,2,0,4|on
+fill|sub|Lettuce|lettuce|3,0,1,0|on
+fill|sub|Tomato|tomato,tomatoes|5,0,1,0|on
+fill|sub|Onion|onion,onions|3,0,1,0|off
+fill|sub|Mayo|mayo,mayonnaise|100,0,0,11|off
+fill|sub|Mustard|mustard|5,0,0,0|off
+fill|sub|Sweet onion|sweet onion,teriyaki|40,0,9,0|off
+fill|sub|Bacon|bacon|80,6,0,6|off

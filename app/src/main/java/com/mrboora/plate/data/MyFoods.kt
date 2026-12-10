@@ -1,0 +1,60 @@
+package com.mrboora.plate.data
+
+/**
+ * The person's own foods (saved and homemade) found by any word, in any order, with small typos:
+ * "gajar aloo" and "aloo gajr" both find "Aloo gajar sabji". Search used to need the saved name
+ * typed as one piece, so a dish made at home was missed and a request sent instead.
+ */
+object MyFoods {
+    /** How well [query] matches a food named [name] by [brand]: matched words, or 0 for no match. */
+    fun score(query: String, name: String, brand: String = ""): Int {
+        val terms = terms(query)
+        if (terms.isEmpty()) return 0
+        val words = Spelling.words("$brand $name").ifEmpty { return 0 }
+        val hits = terms.count { t -> words.any { w -> MenuUpdates.closeName(t, w) } }
+        return if (Spelling.enough(hits, terms.size)) hits else 0
+    }
+
+    /** Words of the query worth matching; a 2-letter word ("dal" is 3) is too short to tell foods apart. */
+    private fun terms(query: String): List<String> = Spelling.words(Numbers.ascii(query))
+
+    /**
+     * Saved foods matching [query]: more matched words first, then foods the person made, then the
+     * most recently used. [saved] is every saved food (a few hundred at most).
+     */
+    fun search(query: String, saved: List<SavedFood>, limit: Int = 8): List<SavedFood> =
+        saved.asSequence()
+            .map { it to score(query, it.name, it.brand) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<SavedFood, Int>> { it.second }.thenByDescending { it.first.custom }.thenByDescending { it.first.lastUsed })
+            .map { it.first }
+            .take(limit)
+            .toList()
+
+    /**
+     * Before a request goes out: a food of the person's own that is the same thing, so they can log
+     * theirs instead of waiting. The restaurant box can hold the dish too ("homemade", "mom's"), so
+     * both boxes are read; every word of the item has to match.
+     */
+    fun alreadyHave(restaurant: String, item: String, saved: List<SavedFood>): SavedFood? {
+        val itemTerms = terms(item)
+        if (itemTerms.isEmpty()) return null
+        return saved.asSequence()
+            .filter { s ->
+                val words = Spelling.words("${s.brand} ${s.name}")
+                itemTerms.all { t -> words.any { w -> MenuUpdates.closeName(t, w) } }
+            }
+            // A restaurant's own item is not "yours" unless the place matches too.
+            .filter { s -> s.custom || s.brand.isBlank() || terms(restaurant).any { t -> Spelling.words(s.brand).any { w -> MenuUpdates.closeName(t, w) } } }
+            .sortedWith(compareByDescending<SavedFood> { it.custom }.thenByDescending { it.lastUsed })
+            .firstOrNull()
+    }
+
+    /** Dishes the person made (homemade mixes and foods they typed in), most logged first. */
+    fun dishes(saved: List<SavedFood>, timesLogged: Map<String, Int>, limit: Int = 6): List<SavedFood> =
+        saved.filter { it.custom }
+            .sortedWith(compareByDescending<SavedFood> { timesLogged[countKey(it.name, it.brand)] ?: 0 }.thenByDescending { it.lastUsed })
+            .take(limit)
+
+    fun countKey(name: String, brand: String) = "${brand.trim().lowercase()}|${name.trim().lowercase()}"
+}
