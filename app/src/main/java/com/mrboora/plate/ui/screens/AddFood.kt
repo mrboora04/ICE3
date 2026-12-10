@@ -354,12 +354,23 @@ private fun AddFoodBody(
         } else if (local.size < 3 && words.isNotBlank() && words != query.trim().lowercase()) {
             local = (local + searchLocal(words)).distinctBy { it.key }
         }
+        // "mcdouble no cheese", "big mac no pickles": the change words aren't food to look for
+        // (2.15.28 test: they found Domino's cheese pizza, or nothing). Search without them too.
+        val plain = com.mrboora.plate.data.YourWay.withoutChanges(query, dishes)
+        val changed = com.mrboora.plate.data.YourWay.read(query, dishes)?.changes?.isNotEmpty() == true
+        if (plain.isNotBlank() && plain != query.trim().lowercase() && (changed || local.size < 3)) {
+            val (m, l) = searchMine(plain) to searchLocal(plain)
+            mine = (if (changed) m + mine else mine + m).distinctBy { it.key }
+            local = (if (changed) l + local else local + l).distinctBy { it.key }
+        }
         val mineKeys = mine.map { it.key }.toSet()
         local = local.filter { it.key !in mineKeys }
         online = emptyList()
         onlineState = null
         // A description of a homemade mix isn't a typo: don't "correct" it.
-        suggestion = if (query.trim().length >= 3 && mine.isEmpty() && local.size < 3 && !com.mrboora.plate.data.MixParser.looksLikeMix(query)) didYouMean(query) else null
+        suggestion = if (query.trim().length >= 3 && mine.isEmpty() && local.size < 3 && !com.mrboora.plate.data.MixParser.looksLikeMix(query)) didYouMean(query)
+            // Not just the query with its last letters cut off ("zqxv bhindi thin" for "... thing").
+            ?.takeUnless { query.trim().lowercase().startsWith(it.trim().lowercase()) } else null
     }
 
     /** Logs the usual serving straight away: one item, or the food's serving size in grams. */
@@ -373,8 +384,11 @@ private fun AddFoodBody(
     fun buildHomemade(text: String) {
         scope.launch {
             val typed = text.trim().lowercase()
+            // "bhindi thing": read it as a home-cooked dish, so okra is in it; nothing read starts
+            // empty and named as typed, never with a guessed potato (2.15.28 test).
             chipDraft = parseMix(typed)?.takeIf { it.template != null || it.items.isNotEmpty() }
-                ?: parseMix("sabji")?.let { if (typed.isBlank()) it else it.copy(word = typed) }
+                ?: parseMix("$typed sabji")?.takeIf { typed.isNotBlank() && it.items.any { i -> i.said.isNotBlank() && i.said.lowercase() in typed } }
+                ?: parseMix("sabji")?.let { if (typed.isBlank()) it else it.copy(items = emptyList(), word = typed) }
             useDraft = true; showShake = true
         }
     }
@@ -594,14 +608,21 @@ private fun AddFoodBody(
                 }
             } else {
                 // "burger lettuce wrap no mayo": the dish and its changes, read as typed.
-                val reading = if (com.mrboora.plate.data.Templates.forText(query) != null || isPizza) null
-                    else com.mrboora.plate.data.YourWay.read(query, dishes)?.takeIf { it.changes.isNotEmpty() || it.dish.build }
+                val read = if (isPizza) null else com.mrboora.plate.data.YourWay.read(query, dishes)
+                // A restaurant's own row when the words name one ("popeyes chicken sandwich no mayo", "big mac no pickles").
+                val from = read?.let { com.mrboora.plate.data.YourWay.rowFor(it, mine + local, dishes) }
+                // A chain's own item typed in full ("popeyes chicken sandwich"): its menu row comes
+                // before the homemade sandwich builder (2.15.28 test).
+                val queryWords = com.mrboora.plate.data.Spelling.words(query)
+                val menuHit = from != null || local.any {
+                    it.brand.isNotBlank() && it.source == FoodItem.Source.BUILT_IN && queryWords.isNotEmpty() &&
+                        com.mrboora.plate.data.Spelling.words(it.brand).any { b -> b in queryWords } &&
+                        com.mrboora.plate.data.MyFoods.score(query, it.name, it.brand) >= queryWords.size
+                }
+                val reading = read?.takeIf {
+                    it.changes.isNotEmpty() || (it.dish.build && com.mrboora.plate.data.Templates.forText(query) == null)
+                }
                 if (reading != null) item(key = "yourway") {
-                    // A restaurant's own row when the rest of the words name one ("popeyes chicken sandwich no mayo").
-                    val from = if (reading.leftover.isBlank()) null else (mine + local).firstOrNull {
-                        com.mrboora.plate.data.YourWay.dishOf(it, dishes) == reading.dish &&
-                            com.mrboora.plate.data.MyFoods.score(reading.leftover, it.name, it.brand) > 0
-                    }
                     val draft = if (from != null) YourWayDraft.of(from, dishes).copy(choice = reading.choice)
                         else YourWayDraft(reading.dish, reading.dish.title, reading.dish.unit, null, reading.choice)
                     YourWayCard(draft, onAdd = { keeping = draft }, onChange = { changing = draft }, Modifier.padding(top = 4.dp))
@@ -632,7 +653,7 @@ private fun AddFoodBody(
                 }
                 item {
                     // Typed what's in it: show how it was read and open the builder filled in.
-                if (mixDraft != null) {
+                if (mixDraft != null && !menuHit && reading == null) {
                     PlateCard(Modifier.padding(top = 12.dp).clickable { useDraft = true; showShake = true }, padding = 14.dp) {
                         Text(
                             when {

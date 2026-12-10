@@ -267,6 +267,9 @@ class NutritionDataTest {
         val mints = OpenFoodFacts.parse(hit("Coca-Cola Flavored Mints, Coca-Cola", "Tic Tac", 0.0, 0.0, 0.0, 0.0, qty = "29 ml"))!!
         assertFalse(mints.drink)
         assertFalse(mints.servingLabel.contains("glass"))
+        // And the add screen must not call them a drink by their name (2.15.28 phone test).
+        assertFalse(Portions.isDrink(mints))
+        assertFalse(Portions.usual(mints).first.contains("glass"))
         // A size and a code after the name are dropped; real parts stay.
         assertEquals("Coca-Cola Cachere", OpenFoodFacts.cleanName("Coca-Cola Cachere- 1.5L- Klp -22", "Coca-Cola"))
         assertEquals("Coca-Cola - Oreo Zero Sugar", OpenFoodFacts.cleanName("Coca-Cola - Oreo Zero Sugar", "Coca Cola"))

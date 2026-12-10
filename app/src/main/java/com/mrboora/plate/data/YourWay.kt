@@ -48,6 +48,8 @@ object YourWay {
         val parts: List<Part>,
         val sizes: List<Pair<String, Float>> = emptyList(),
         val usualSize: Int = 0,
+        /** Menu items' own names ("big mac", "mcdouble"): typing one means that chain's row, not a generic dish. */
+        val names: List<String> = emptyList(),
     ) {
         /** Burrito, bowl, salad, sub: a pile of fillings, shown as chips. */
         val build: Boolean get() = parts.any { it.fill }
@@ -109,7 +111,25 @@ object YourWay {
 
     // ---- reading what was typed ----
 
-    data class Reading(val dish: Dish, val choice: Choice, val changes: List<String>, val leftover: String)
+    /**
+     * [leftover]: the words that are neither the dish nor a change ("popeyes"). [rest]: what was
+     * typed without the changes ("popeyes chicken sandwich"), for finding the menu row itself.
+     */
+    data class Reading(val dish: Dish, val choice: Choice, val changes: List<String>, val leftover: String, val rest: String = "", val named: String? = null)
+
+    private val GENERIC = Regex("""\b(?:no|without|hold the|hold|skip the|skip|extra|less|add)\s+[a-z]+""")
+
+    /**
+     * The search words without the changes: "mcdouble no cheese" searches "mcdouble", "big mac no
+     * pickles" searches "big mac" (2.15.28 test: the change words found Domino's cheese pizza, or
+     * nothing). Dishes Plate knows lose exactly the phrases read as changes; others lose "no X",
+     * "extra X" and the like.
+     */
+    fun withoutChanges(text: String, dishes: List<Dish>): String {
+        read(text, dishes)?.let { r -> if (r.changes.isNotEmpty()) return r.rest }
+        val t = norm(text).trim()
+        return GENERIC.replace(t, " ").replace(Regex(" +"), " ").trim().ifEmpty { t }
+    }
 
     private val NO = listOf("no", "without", "hold the", "hold", "skip the", "skip", "minus", "remove")
     private val EXTRA = listOf("extra", "double", "more", "lots of", "add extra")
@@ -168,6 +188,7 @@ object YourWay {
                 }
             }
         }
+        val rest = t.trim().replace(Regex(" +"), " ")
         d.parts.filter { it.fill && it.group.isNotEmpty() && it.name !in named && named.any { n -> d.parts.first { p -> p.name == n }.group == it.group } }
             .forEach { picks[it.name] = 0 }
         val choice = Choice(picks, size)
@@ -175,7 +196,22 @@ object YourWay {
         d.words.sortedByDescending { it.length }.forEach { left = left.replace(" $it ", " ") }
         d.words.flatMap { it.split(' ') }.distinct().forEach { left = left.replace(" $it ", " ") }
         listOf("instead of", "your way", "my way", "and", "with", "in", "a", "an", "the", "of").forEach { left = left.replace(" $it ", " ") }
-        return Reading(d, choice, changes(d, choice), left.trim().replace(Regex(" +"), " "))
+        val menuName = d.names.filter { norm(text).contains(" $it ") }.maxByOrNull { it.length }
+        return Reading(d, choice, changes(d, choice), left.trim().replace(Regex(" +"), " "), rest, menuName)
+    }
+
+    /**
+     * The menu row a reading is about: "popeyes chicken sandwich no mayo" → Popeyes' row, "big mac
+     * no pickles" → the Big Mac. A bare "burger lettuce wrap" stays Plate's usual burger.
+     */
+    fun rowFor(r: Reading, rows: List<FoodItem>, dishes: List<Dish>): FoodItem? {
+        val restWords = Spelling.words(r.rest)
+        return rows.firstOrNull { f ->
+            dishOf(f, dishes) == r.dish && (
+                (r.named != null && norm(f.name).contains(" ${r.named} ")) ||
+                    (r.leftover.isNotBlank() && restWords.isNotEmpty() && MyFoods.score(r.rest, f.name, f.brand) >= restWords.size)
+                )
+        }
     }
 
     /** The dish a food is, from its name: "Chicken sandwich" at Popeyes, "Chicken burrito bowl". */
@@ -204,7 +240,7 @@ object YourWay {
         data class Draft(
             val id: String, val title: String, val words: List<String>, val unit: String, var usual: Nut?,
             val parts: MutableList<Part> = mutableListOf(), var sizes: List<Pair<String, Float>> = emptyList(),
-            var usualSize: Int = 0, var base: Nut = Nut.ZERO,
+            var usualSize: Int = 0, var base: Nut = Nut.ZERO, val names: List<String> = emptyList(),
         )
         val drafts = linkedMapOf<String, Draft>()
         fun list(s: String) = s.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
@@ -213,7 +249,8 @@ object YourWay {
             if (line.isEmpty() || line.startsWith("#")) continue
             val f = line.split('|')
             when (f[0]) {
-                "dish" -> drafts[f[1]] = Draft(f[1], f[2], list(f[3]), f[4], f.getOrNull(5)?.takeIf { it.isNotBlank() }?.let(Nut::parse))
+                "dish" -> drafts[f[1]] = Draft(f[1], f[2], list(f[3]).map { norm(it.removePrefix("=")).trim() }, f[4], f.getOrNull(5)?.takeIf { it.isNotBlank() }?.let(Nut::parse),
+                    names = list(f[3]).filter { it.startsWith("=") }.map { norm(it.removePrefix("=")).trim() })
                 "base" -> drafts[f[1]]?.base = Nut.parse(f[2])
                 "size" -> drafts[f[1]]?.let { d ->
                     val all = f[2].split(';').map { it.trim() }
@@ -244,7 +281,7 @@ object YourWay {
         return drafts.values.map { d ->
             // Build-your-own: the usual dish is the base plus the fillings that are in it by default.
             val usual = d.usual ?: d.parts.filter { it.fill && it.usual == 1 }.fold(d.base) { acc, p -> acc + (p.options[2].change) }
-            Dish(d.id, d.title, d.words, d.unit, usual, d.parts, d.sizes, d.usualSize)
+            Dish(d.id, d.title, d.words, d.unit, usual, d.parts, d.sizes, d.usualSize, d.names)
         }
     }
 
