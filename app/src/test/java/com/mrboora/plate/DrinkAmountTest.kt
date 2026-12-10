@@ -21,15 +21,15 @@ class DrinkAmountTest {
         val milk = cnf.first { it.name.startsWith("Milk, ") && "2%" in it.name }
         assertTrue(Portions.isDrink(milk))
         val names = Portions.drinkSizes(milk, mine).map { it.name }
-        assertEquals(listOf("½ cup", "1 cup", "1 glass", "My mug"), names)
+        assertEquals(listOf("½ cup", "1 cup", "My glass", "My mug"), names)
         assertEquals("milk", Portions.drinkName(milk))
     }
 
     @Test fun waterAndPopCanUseTheBottle() {
         val sizes = Portions.drinkSizes(FoodItem(name = "Sparkling water", kcal100 = 0f, protein100 = 0f, carbs100 = 0f, fat100 = 0f), mine)
         assertTrue(sizes.any { it.name == "My bottle" && it.mine })
-        // Only one glass: Plate's own 250 ml glass is the person's Glass too.
-        assertEquals(1, sizes.count { it.name.endsWith("glass") })
+        // Only one glass: the person's own glass takes the place of Plate's.
+        assertEquals(listOf("My glass"), sizes.filter { it.name.endsWith("glass") }.map { it.name })
     }
 
     @Test fun aCanOnlyForDrinksThatComeInOne() {
