@@ -1,5 +1,5 @@
 # Notes for the next test build (shown in the Update card on test builds)
 
-- Your own food first: "Made by you" on top, any word order, small typos OK
-- Nothing found? Build it at home, scan the label, or request it last
-- Change any dish your way: "burger lettuce wrap no mayo", or tap Change it on any food
+- Menu items with changes: "big mac no pickles", "popeyes chicken sandwich no mayo"
+- Country from your phone: Canadian menus first, "US version" only when needed
+- Each food shows where its numbers come from
