@@ -134,8 +134,21 @@ jobs:
             echo "::error::Unexpected v1 signature. Nothing was published."; exit 1
           fi
 
+      # Run by hand on another branch: a release candidate to try on a phone first. It goes back to
+      # that branch as release/Plate-rc.apk; main and latest.json are left alone.
+      - name: Keep a release candidate on its own branch (not main)
+        if: steps.v.outputs.release == 'true' && github.ref != 'refs/heads/main'
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk release/Plate-rc.apk
+          sha256sum release/Plate-rc.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release/Plate-rc.apk
+          git commit -m "Release candidate Plate ${{ steps.v.outputs.name }} [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
       - name: Publish the update
-        if: steps.v.outputs.release == 'true'
+        if: steps.v.outputs.release == 'true' && github.ref == 'refs/heads/main'
         run: |
           python3 .github/scripts/publish_release.py "${{ steps.v.outputs.code }}" "${{ steps.v.outputs.name }}"
           git config user.name "github-actions[bot]"
