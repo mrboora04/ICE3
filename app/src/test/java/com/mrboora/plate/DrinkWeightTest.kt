@@ -20,7 +20,7 @@ class DrinkWeightTest {
     @Test fun usualMilkIsOneCupInMl() {
         val (label, amount) = Portions.usual(milk)
         assertEquals(250f, amount)
-        assertEquals("250 ml", label)
+        assertEquals("1 cup · 250 ml", label)
     }
 
     @Test fun onlineDrinksPer100mlStayAsIs() {

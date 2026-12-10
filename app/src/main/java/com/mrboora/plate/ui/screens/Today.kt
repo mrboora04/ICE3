@@ -110,6 +110,9 @@ fun TodayScreen(
     onSaveContainers: (List<com.mrboora.plate.data.WaterContainers.Container>) -> Unit = {},
     /** "Edit number" on an estimated day ([com.mrboora.plate.data.MissedDays]). */
     onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
+    /** The food behind a logged row, for the How much sheet; null keeps the plain amount box. */
+    foodFor: (suspend (FoodEntry) -> com.mrboora.plate.data.FoodItem)? = null,
+    onMove: (FoodEntry, Meal) -> Unit = { _, _ -> },
 ) {
     val c = Plate.colors
     val eaten = entries.sumOf { it.kcal.toDouble() }.toFloat()
@@ -149,7 +152,7 @@ fun TodayScreen(
         item { WaterCard(waterMl, profile.waterGoalMl, onWater, waterContainers, onSaveContainers, Modifier.padding(horizontal = 16.dp)) }
         item(key = "selfie") { selfie() }
         item(key = "meals") {
-            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate)
+            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate, foodFor, onMove)
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
@@ -351,11 +354,28 @@ private fun MealsCard(
     onSetAmount: (FoodEntry, Float) -> Unit,
     modifier: Modifier,
     onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
+    foodFor: (suspend (FoodEntry) -> com.mrboora.plate.data.FoodItem)? = null,
+    onMove: (FoodEntry, Meal) -> Unit = { _, _ -> },
 ) {
     val c = Plate.colors
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
     editing?.let { e ->
         if (e.unit == com.mrboora.plate.data.MissedDays.UNIT) EstimateDialog(e, onDismiss = { editing = null }) { onSetEstimate(e, it); editing = null }
+        else if (foodFor != null) {
+            // The same How much sheet as when it was logged, set to the logged amount ("Change a food you logged", Dec 10).
+            val food by androidx.compose.runtime.produceState<com.mrboora.plate.data.FoodItem?>(null, e) { value = foodFor(e) }
+            food?.let { f ->
+                val time = java.time.Instant.ofEpochMilli(e.createdAt).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
+                AmountSheet(
+                    f, initial = e.grams, onDismiss = { editing = null },
+                    editing = LoggedEdit(
+                        "${e.meal.label} · $time", e.meal,
+                        onMove = { m -> onMove(e, m); editing = null },
+                        onRemove = { onDelete(e); editing = null },
+                    ),
+                ) { _, amount -> onSetAmount(e, amount); editing = null }
+            }
+        }
         else AmountDialog(e, onDismiss = { editing = null }) { onSetAmount(e, it); editing = null }
     }
     PlateCard(modifier.animateContentSize(), padding = 14.dp) {
@@ -386,11 +406,14 @@ private fun MealsCard(
                         style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton({ onAddPortion(e) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.Add, "Add another ${e.name}", modifier = Modifier.size(20.dp))
+                // No + or × on the row: tap the food to change, move or remove it (Dec 10).
+                if (foodFor == null) {
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalIconButton({ onAddPortion(e) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.Add, "Add another ${e.name}", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton({ onDelete(e) }) { Icon(Icons.Rounded.Close, "Remove ${e.name}", tint = c.muted) }
                 }
-                IconButton({ onDelete(e) }) { Icon(Icons.Rounded.Close, "Remove ${e.name}", tint = c.muted) }
             }
         }
     }

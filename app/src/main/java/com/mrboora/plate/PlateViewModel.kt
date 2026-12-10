@@ -329,6 +329,26 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restoreEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0)) }
 
+    /** Move a logged food to another meal ("Change a food you logged", Dec 10). */
+    fun moveEntry(entry: FoodEntry, meal: Meal) = viewModelScope.launch { dao.updateEntry(entry.copy(meal = meal)) }
+
+    /**
+     * The food behind a logged row, for the How much sheet: its own sizes and words when it was saved
+     * (name and brand), with numbers taken from the row itself so the sheet matches what was logged.
+     */
+    suspend fun foodFor(e: FoodEntry): FoodItem {
+        val base = dao.allSaved().firstOrNull { it.name == e.name && it.brand == e.brand }?.let { current(it) }
+            ?: FoodCatalog.foods.firstOrNull { it.name == e.name }
+        val per = if (e.grams > 0f) (if (e.unit == "item") 1f / e.grams else 100f / e.grams) else 0f
+        val item = e.unit == "item"
+        return (base ?: FoodItem(e.name, e.brand, 0f, 0f, 0f, 0f, e.portion.takeIf { it > 0f } ?: e.grams)).copy(
+            kcal100 = e.kcal * per, protein100 = e.protein * per, carbs100 = e.carbs * per, fat100 = e.fat * per,
+            perItem = item,
+            // Logged in ml: keep it a drink and count ml as they were logged.
+            drink = e.unit == "ml",
+        )
+    }
+
     fun createFood(food: FoodItem) = viewModelScope.launch {
         dao.saveFood(food.toSaved(custom = true))
     }

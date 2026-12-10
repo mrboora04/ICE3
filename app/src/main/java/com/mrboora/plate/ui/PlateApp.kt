@@ -382,6 +382,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     waterContainers = waterContainers,
                     onSaveContainers = vm::saveWaterContainers,
                     onSetEstimate = vm::setEstimateKcal,
+                    foodFor = vm::foodFor,
+                    onMove = { e, m -> vm.moveEntry(e, m) },
                     selfie = {
                         val has = day in selfieDays
                         // Past days only show a card when there's a photo, to keep old diaries tidy.

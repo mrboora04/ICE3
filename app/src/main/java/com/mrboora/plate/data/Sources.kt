@@ -14,9 +14,30 @@ object Sources {
         food.source == FoodItem.Source.CUSTOM -> "You"
         food.origin == MENU && food.isEstimate -> "Estimated from the dish"
         food.origin == MENU -> "${food.brand} menu"
-        food.origin == PLATE -> "Typical values"
+        food.origin == PLATE -> "Plate's estimate"
         food.origin.isNotBlank() -> food.origin
         else -> null
+    }
+
+    /**
+     * One plain line naming the real source ("Better words for amounts", Dec 10): "Health Canada
+     * values for 2% milk", "From the restaurant's menu", "From the label (Open Food Facts)",
+     * "Your recipe", and "Plate's estimate" only for real guesses.
+     */
+    fun numbersLine(food: FoodItem): String? = when {
+        food.source == FoodItem.Source.CUSTOM -> "Your recipe"
+        food.isEstimate || food.origin == PLATE -> "Plate's estimate"
+        food.origin == MENU -> "From the restaurant's menu"
+        food.origin == "Open Food Facts" -> "From the label (Open Food Facts)"
+        food.origin == "Health Canada" -> "Health Canada values for ${plainName(food.name)}"
+        food.origin.isNotBlank() -> "From ${food.origin}"
+        else -> null
+    }
+
+    /** "Milk, 2%" → "2% milk", "Cheese, blue" → "blue cheese"; longer names stay as they are. */
+    fun plainName(name: String): String {
+        val parts = name.replace(Regex("""\([^)]*\)"""), "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        return (if (parts.size == 2) "${parts[1]} ${parts[0]}" else name).lowercase()
     }
 
     /** The grey line under a search row. */
