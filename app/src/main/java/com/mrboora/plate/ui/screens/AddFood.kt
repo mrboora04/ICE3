@@ -985,6 +985,9 @@ internal fun AmountSheet(
                 FilterChip(g == serving, { text = serving.clean() }, label = {
                     Text(when {
                         label.isBlank() || Regex("""^\d+\s*(g|ml)$""").matches(label.trim()) -> "${serving.clean()} $u"
+                        // "1 cup" already has its number: not "1 1 cup", which reads as "11 cup" (2.16.0).
+                        Regex("""^[\d½¼¾⅓⅔]""").containsMatchIn(label.trim()) ->
+                            if (label.contains(serving.clean()) && label.contains(u)) label else "$label (${serving.clean()} $u)"
                         label.contains(serving.clean()) && label.contains(u) -> "1 · $label"
                         else -> "1 $label (${serving.clean()} $u)"
                     })
