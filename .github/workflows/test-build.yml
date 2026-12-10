@@ -8,7 +8,7 @@ name: Plate test build
 
 on:
   push:
-    branches: [ccr-fa2ad2cf-j3wji2]
+    branches: [testing]
     paths:
       - "app/**"
       - "gradle/**"
@@ -25,11 +25,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TEST_BRANCH: ccr-fa2ad2cf-j3wji2
+  TEST_BRANCH: testing
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/ccr-fa2ad2cf-j3wji2'
+    if: github.ref == 'refs/heads/testing'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -136,7 +136,7 @@ jobs:
           notes = [l[2:].strip() for l in open("release/test-notes.md", encoding="utf-8") if l.startswith("- ")]
           data = json.load(open("release/latest.json", encoding="utf-8"))
           data.update(versionCode=code, versionName=name, notes=notes[:3],
-                      apk=f"https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
+                      apk=f"https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
                       sha256=hashlib.sha256(open("release/Plate-test.apk", "rb").read()).hexdigest())
           with open("release/latest.json", "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2, ensure_ascii=False); f.write("\n")
