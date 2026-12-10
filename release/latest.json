@@ -1,11 +1,11 @@
 {
-  "versionCode": 72,
-  "versionName": "2.15.28",
+  "versionCode": 73,
+  "versionName": "2.15.29",
   "notes": [
-    "Your own food first: \"Made by you\" on top, any word order, small typos OK",
-    "Nothing found? Build it at home, scan the label, or request it last",
-    "Change any dish your way: \"burger lettuce wrap no mayo\", or tap Change it on any food"
+    "Menu items with changes: \"big mac no pickles\", \"popeyes chicken sandwich no mayo\"",
+    "Country from your phone: Canadian menus first, \"US version\" only when needed",
+    "Each food shows where its numbers come from"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/ccr-fa2ad2cf-j3wji2/release/Plate-test.apk",
-  "sha256": "c17245f1ad5bfbc2f673a9a63ee4c616ec4a8203050a8f1b20cab1ffcd773661"
+  "sha256": "cf4800f1f573074bb313d15b97b172a111f576b0cd0fde8b20dac91525b8058a"
 }
