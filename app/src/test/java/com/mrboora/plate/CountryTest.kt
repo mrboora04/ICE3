@@ -18,7 +18,9 @@ class CountryTest {
     @Test fun aCanadianBigMacForSomeoneInCanada() {
         val macs = bigMacs(Country.CA)
         assertEquals(1, macs.size)
-        assertEquals(520f, macs.single().kcalFor(1f))
+        // The Canadian menu's own number, whatever the latest refresh says (570 as of Dec 2026).
+        val row = canada.single { it.brand == "McDonald's" && it.name == "Big Mac" }
+        assertEquals(row.kcalFor(1f), macs.single().kcalFor(1f))
         assertEquals(setOf(Country.CA), macs.single().countries)
     }
 
