@@ -137,6 +137,7 @@ class RestaurantFoods(private val context: Context) {
                 servingG = cols[6].toFloatOrNull() ?: 100f,
                 servingLabel = cols[7],
                 source = FoodItem.Source.BUILT_IN,
+                origin = "USDA",
             )
         }
 
@@ -166,6 +167,7 @@ class RestaurantFoods(private val context: Context) {
                 servingG = 1f,
                 servingLabel = if (grams != null) "$label, ${grams.toInt()} g" else label,
                 source = FoodItem.Source.BUILT_IN,
+                origin = Sources.MENU,
                 perItem = true,
                 unknown = buildString {
                     if (p == null) append('p')

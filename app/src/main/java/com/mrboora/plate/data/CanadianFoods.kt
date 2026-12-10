@@ -43,6 +43,8 @@ class CanadianFoods(private val context: Context) {
                 servingG = cols[5].toFloatOrNull() ?: 100f,
                 servingLabel = cols[6],
                 source = FoodItem.Source.BUILT_IN,
+                origin = Sources.HEALTH_CANADA,
+                countries = setOf(Country.CA),
                 // Optional 9th column: vitamins and minerals per 100 g ("fibre=2.5;vitC=12").
                 micros = Micro.decode(cols.getOrElse(8) { "" }),
             )

@@ -163,6 +163,47 @@ fun AddFoodScreen(
 
 private val LocalCountry = androidx.compose.runtime.staticCompositionLocalOf { "" }
 
+/** Tag colours from the approved board: blue for another country's version, orange for numbers that look off. */
+private object SourceColors {
+    val versionInk = androidx.compose.ui.graphics.Color(0xFF2F4290)
+    val versionBg = androidx.compose.ui.graphics.Color(0xFFE3E8FA)
+    val offInk = androidx.compose.ui.graphics.Color(0xFF8A3B0C)
+    val offBg = androidx.compose.ui.graphics.Color(0xFFFBE3D0)
+}
+
+@Composable
+private fun SourceTag(text: String, ink: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color) {
+    Text(
+        text, style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
+/** On the food page: who measured it, which country, and whether the numbers add up. */
+@Composable
+private fun WhereFrom(food: FoodItem, modifier: Modifier = Modifier) {
+    val c = Plate.colors
+    val by = com.mrboora.plate.data.Sources.measuredBy(food) ?: return
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Eyebrow("Where this comes from")
+        @Composable fun line(label: String, value: String) = Row(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.titleSmall)
+        }
+        line("Measured by", by)
+        food.countries.sorted().firstOrNull()?.let { line("Country", com.mrboora.plate.data.Country.name(it)) }
+        line(
+            "Check",
+            when (com.mrboora.plate.data.Sources.check(food)) {
+                com.mrboora.plate.data.Sources.Check.ADDS_UP -> "Adds up ✓"
+                com.mrboora.plate.data.Sources.Check.LOOKS_OFF -> "Numbers look off"
+                com.mrboora.plate.data.Sources.Check.NOT_CHECKED -> "Not checked"
+            },
+        )
+        Text("\u201cAdds up\u201d means its calories match its protein, carbs and fat.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+}
+
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddFoodBody(
@@ -404,6 +445,8 @@ private fun AddFoodBody(
         },
         containerColor = c.ground,
     ) { pad ->
+        // Read here: the list builder below isn't a composable, so it can't read it itself.
+        val country = LocalCountry.current
         LazyColumn(
             Modifier.fillMaxSize().padding(pad).imePadding(),
             state = listState,
@@ -650,6 +693,9 @@ private fun AddFoodBody(
                 }
                 if (local.isNotEmpty()) {
                     item { Eyebrow("On this phone", Modifier.padding(top = 8.dp)) }
+                    com.mrboora.plate.data.Sources.otherCountryNote(local, country)?.let { note ->
+                        item { PlateCard(padding = 12.dp) { Text(note, style = MaterialTheme.typography.bodySmall, color = c.muted) } }
+                    }
                     items(local, key = { "l" + it.key }) { FoodRow(it, "l" + it.key, { pickedFrom = "l" + it.key; picked = it }, onForget, ::quickAdd) }
                 }
                 item {
@@ -788,7 +834,10 @@ private fun FoodPage(food: FoodItem, fromRow: String?, onBack: () -> Unit, onCha
                 .let { if (fromRow != null) it.travels("food-$fromRow") else it }
                 .clip(RoundedCornerShape(24.dp)).background(c.card)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
-        ) { content() }
+        ) {
+            content()
+            WhereFrom(food, Modifier.padding(16.dp))
+        }
     }
 }
 
@@ -808,12 +857,21 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
                 )
                 val parts = buildList {
                     add(usualLabel)
-                    if (food.brand.isNotBlank()) add(food.brand)
+                    if (food.brand.isNotBlank() && !com.mrboora.plate.data.Sources.namesBrand(food)) add(food.brand)
                     if (food.isEstimate) add("estimate")
-                    if (food.source == FoodItem.Source.CUSTOM) add("your food")
-                    com.mrboora.plate.data.Country.versionLabel(food, LocalCountry.current)?.let(::add)
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Who measured it, in plain words; a tag only when something is different from normal.
+                val version = com.mrboora.plate.data.Country.versionLabel(food, LocalCountry.current)
+                val off = com.mrboora.plate.data.Sources.looksOff(food)
+                val line = com.mrboora.plate.data.Sources.line(food)
+                if (version != null || off || line != null) {
+                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (off) SourceTag("Numbers look off", SourceColors.offInk, SourceColors.offBg)
+                        if (version != null) SourceTag(version, SourceColors.versionInk, SourceColors.versionBg)
+                        if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             if (onForget != null && (food.source == FoodItem.Source.SAVED || food.source == FoodItem.Source.CUSTOM)) {
                 IconButton({ onForget(food) }) { Icon(Icons.Rounded.Close, "Forget ${food.name}", tint = c.muted) }
