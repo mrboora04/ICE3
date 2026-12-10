@@ -85,7 +85,8 @@ class DrinkAmountTest {
             assertTrue(n, Regex("""\(\d+ ml\)""").containsMatchIn(f.servingLabel))
             assertEquals(n, Regex("""\((\d+) ml\)""").find(f.servingLabel)!!.groupValues[1].toFloat(), Portions.servingAmount(f))
         }
-        assertEquals("Plate's estimate", Sources.measuredBy(plate("Milk, 2%")))
+        assertEquals("Health Canada", Sources.measuredBy(plate("Milk, 2%")))
+        assertEquals("Health Canada values for 2% milk", Sources.numbersLine(plate("Milk, 2%")))
     }
 
     @Test fun powdersAndTunaAreFood() {
