@@ -177,7 +177,8 @@ object Mix {
         val label = food.servingLabel
         val byMl = Regex("""\bml\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)
         // Rich foods (peanut butter, oats, seeds, honey) go in by the spoon, not the cup.
-        if (food.kcal100 >= 300f && !food.perItem) {
+        // A counted food (1 roti, 1 slice) stays counted, however rich.
+        if (food.kcal100 >= 300f && !food.perItem && Portions.countUnit(food) == null) {
             val d = Portions.density(food).first
             return listOf("1 tsp" to 5f * d, "1 tbsp" to 15f * d, "2 tbsp" to 30f * d)
         }
