@@ -107,7 +107,7 @@ class FoodPageTest {
         open()
         rule.onNodeWithText("Banana").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Exact grams").performClick()
+        rule.onNodeWithText("Enter exact grams").performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("200")
         rule.waitForIdle()

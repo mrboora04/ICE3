@@ -677,7 +677,7 @@ class NutritionTest {
         val pb = f("Peanut butter, reduced sugar", "250 ml", 270f, 650f)
         assertTrue(Portions.usual(pb).first.startsWith("1 tablespoon"))
         // Paneer: its own serving.
-        assertEquals("5 cubes (50 g)" to 50f, Portions.usual(f("Paneer", "5 cubes", 50f, 296f)))
+        assertEquals("5 cubes · 50 g" to 50f, Portions.usual(f("Paneer", "5 cubes", 50f, 296f)))
         // A whole cake: 100 g, not 1.1 kg.
         assertEquals("100 g" to 100f, Portions.usual(f("Cake, sponge, homemade", "1 cake", 756f)))
         // A menu item: one of it.

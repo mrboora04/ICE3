@@ -50,19 +50,31 @@ class DrinkAmountTest {
 
     @Test fun oneLineSaysWhereTheNumbersComeFrom() {
         val f = FoodItem(name = "Milk, 2%", kcal100 = 50f, protein100 = 3.3f, carbs100 = 4.8f, fat100 = 2f, origin = Sources.PLATE)
-        assertEquals("Numbers are Plate's usual values for milk, 2%.", Sources.numbersLine(f))
+        assertEquals("Plate's estimate", Sources.numbersLine(f))
+        assertEquals("Health Canada values for 2% milk", Sources.numbersLine(f.copy(origin = Sources.HEALTH_CANADA)))
+        assertEquals("From the restaurant's menu", Sources.numbersLine(f.copy(origin = Sources.MENU, brand = "Tim Hortons")))
+        assertEquals("From the label (Open Food Facts)", Sources.numbersLine(f.copy(origin = "Open Food Facts")))
     }
 
-    // Every built-in food's serving chip reads right: no "1 1 cup", "1 1/2 bird" or "1 10 strips".
-    @Test fun noServingChipAddsANumber() {
-        val bad = (cnf + FoodCatalog.foods).filter { !it.perItem }.mapNotNull { f ->
-            val t = Portions.servingChip(f)
-            t.takeIf { Regex("""^\d+\s+\d""").containsMatchIn(it) && !Regex("""^\d+\s+\d""").containsMatchIn(f.servingLabel.trim()) }
+    // Every built-in food's serving chip reads right (board "Better words for amounts").
+    @Test fun servingChipsSayItOutLoud() {
+        val all = (cnf + FoodCatalog.foods).filter { !it.perItem }
+        val bad = all.map { it to Portions.servingChip(it) }.filter { (f, t) ->
+            Regex("""^\d+\s+\d""").containsMatchIn(t) || "1/2" in t || "1/4" in t || "(" in t ||
+                (!Portions.isDrink(f) && t.substringBefore(" · ").contains(Regex("""\d\s*ml\b""")))
         }
-        assertTrue(bad.take(10).joinToString(), bad.isEmpty())
-        val samples = (cnf + FoodCatalog.foods).filter { !it.perItem && it.servingLabel.isNotBlank() }.map { Portions.servingChip(it) }
-        assertFalse(samples.any { it.startsWith("1 1 ") || it.startsWith("1 1/") })
+        assertTrue(bad.take(10).joinToString { "${it.first.name}: ${it.second}" }, bad.isEmpty())
+        fun chip(name: String, label: String, g: Float) = Portions.servingChip(FoodItem(name = name, kcal100 = 100f, protein100 = 1f, carbs100 = 1f, fat100 = 1f, servingG = g, servingLabel = label))
+        assertEquals("1 cup, crumbled · 143 g", chip("Cheese, blue", "250 ml crumbled", 143f))
+        assertEquals("about ½ cup, shredded · 48 g", chip("Cheese, caraway", "100 ml shredded", 48f))
+        assertEquals("½ chicken · 398 g", chip("Chicken, stewing, meat and skin, raw", "1/2 bird", 398f))
+        assertEquals("1 medium banana · 118 g", chip("Banana, raw", "1 medium (18cm to 20cm long)", 118f))
+        assertEquals("10 strips · 65 g", chip("Potato, french fried, frozen", "10 strips", 65f))
+        assertEquals("1 order · 604 g", chip("Chinese dish, chow mein, chicken", "1 order", 604f))
+        assertEquals("1 serving · 75 g", chip("Beef, ground", "1 food guide serving = 75g", 75f))
+        assertEquals("20 g", chip("Grains, barley, malt extract, dried", "1 serving", 20f))
     }
+
     // 2.16.0 data sweep (nutrition thread).
     private fun plate(name: String) = FoodCatalog.foods.first { it.name == name }
 
@@ -73,7 +85,7 @@ class DrinkAmountTest {
             assertTrue(n, Regex("""\(\d+ ml\)""").containsMatchIn(f.servingLabel))
             assertEquals(n, Regex("""\((\d+) ml\)""").find(f.servingLabel)!!.groupValues[1].toFloat(), Portions.servingAmount(f))
         }
-        assertEquals("Plate's everyday list", Sources.measuredBy(plate("Milk, 2%")))
+        assertEquals("Plate's estimate", Sources.measuredBy(plate("Milk, 2%")))
     }
 
     @Test fun powdersAndTunaAreFood() {

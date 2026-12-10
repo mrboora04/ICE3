@@ -172,19 +172,56 @@ object Portions {
     }
 
     /**
-     * The serving chip's text, from the food's own label as written: never an added "1" ("1 1 cup"
-     * read as "11 cup", "1 1/2 bird" as one and a half birds). The weight goes after a dot only when
-     * the label doesn't already say it: "250 ml crumbled · 143 g", "1 cup (250 ml)".
+     * A serving said the way you'd say it out loud ("Better words for amounts", approved Dec 10):
+     * ½ ¼ ¾ instead of "1/2", "chicken" instead of "bird", no weights or sizes in brackets, solid
+     * food in cups instead of ml ("about ½ cup, shredded"), a drink's "250 ml" is "1 cup", and
+     * "1 medium" names the food ("1 medium banana"). Null when the label says nothing useful
+     * ("1 serving", "100 g"): then only the weight shows.
      */
+    fun sayAmount(food: FoodItem): String? {
+        var t = food.servingLabel.trim().lowercase()
+        if (t.isBlank()) return null
+        t = t.replace(Regex("""\s*=\s*[\d.]+\s*(g|ml)\b.*$"""), "")          // "5 ml = 2.1 g"
+        t = t.replace(Regex("""\([^)]*\)"""), " ").replace(Regex("""\s+"""), " ").trim()   // "(18cm to 20cm long)", "(355 ml)"
+        // A Food Guide serving is a real size ("1 serving · 75 g"); a bare "1 serving" says nothing.
+        val guide = "food guide" in t
+        t = t.replace("food guide serving", "serving").replace(Regex("""\bbirds?\b"""), "chicken")
+        for ((a, b) in FRACTIONS) t = t.replace(Regex("""(^|\s)$a(?=\s|$)"""), "$1$b")
+        t = t.replace(Regex("""^1 ([½¼¾⅓⅔])"""), "$1")                     // "1 ½ chicken" was a typo of "½ chicken"
+        if (t.isBlank() || (!guide && Regex("""^1 serving\b.*""").matches(t)) || Regex("""^[\d.]+\s*(g|kg)$""").matches(t)) return null
+        // Measured in ml: a drink's ml is its cup; solid food goes to the nearest ¼ cup.
+        Regex("""^([\d.]+)\s*ml\b,?\s*(.*)$""").find(t)?.let { m ->
+            val ml = m.groupValues[1].toFloatOrNull() ?: return@let
+            val rest = m.groupValues[2].trim().let { if (it.isBlank()) "" else ", $it" }
+            if (isDrink(food)) return if (ml == 250f) "1 cup$rest" else null
+            val quarters = (ml / 62.5f).roundToInt()
+            if (quarters == 0) return null
+            val cups = cupWords(quarters)
+            val exact = kotlin.math.abs(quarters * 62.5f - ml) < 1f
+            return "${if (exact) "" else "about "}$cups$rest"
+        }
+        // "1 medium" says which medium thing.
+        if (Regex("""^\d+ (small|medium|large|regular)$""").matches(t)) t += " " + head(food.name)
+        return t
+    }
+
+    private val FRACTIONS = listOf("1/2" to "½", "1/4" to "¼", "3/4" to "¾", "1/3" to "⅓", "2/3" to "⅔")
+
+    private fun cupWords(quarters: Int): String {
+        val whole = quarters / 4
+        val part = when (quarters % 4) { 1 -> "¼"; 2 -> "½"; 3 -> "¾"; else -> "" }
+        return when {
+            whole == 0 -> "$part cup"
+            part.isEmpty() -> "$whole cup${if (whole > 1) "s" else ""}"
+            else -> "$whole$part cups"
+        }
+    }
+
+    /** The serving chip: what it is, then its weight after a dot ("1 cup · 250 ml"), or just the weight. */
     fun servingChip(food: FoodItem): String {
         val u = if (isDrink(food)) "ml" else "g"
         val amount = "%.2f".format(java.util.Locale.US, servingAmount(food)).trimEnd('0').trimEnd('.')
-        val label = food.servingLabel.trim()
-        return when {
-            label.isBlank() || Regex("""^\d+(\.\d+)?\s*(g|ml)$""").matches(label) -> "$amount $u"
-            Regex("""\d\s*$u\b""").containsMatchIn(label) -> label
-            else -> "$label · $amount $u"
-        }
+        return sayAmount(food)?.let { "$it · $amount $u" } ?: "$amount $u"
     }
 
     /** A size on "What did you drink from?": the name on the button and its ml. */
@@ -212,11 +249,19 @@ object Portions {
             val cn = c.name.lowercase()
             val bottle = has(cn, "bottle", "flask", "jug", "thermos")
             if (bottle && !bottleOk) return@forEach
-            // Plate's own "Glass 250" is the 1 glass already there.
-            if (out.any { it.ml == c.ml.toFloat() && it.name.lowercase().endsWith(cn) }) return@forEach
+            // The person's own glass takes the place of Plate's "1 glass" ("My glass", Dec 10 words).
+            if (has(cn, "glass")) out.removeAll { it.name == "1 glass" }
             out += DrinkSize("My $cn", c.ml.toFloat(), mine = true)
         }
         return out.distinctBy { it.name }
+    }
+
+    /** Dal, sabji, rice and curry come in a bowl (250 ml), shown in grams for this food. Null for other foods. */
+    fun bowl(food: FoodItem): Float? {
+        if (food.perItem || isDrink(food)) return null
+        val n = food.name.lowercase()
+        if (!has(n, "dal", "daal", "dhal", "sabji", "sabzi", "subzi", "rice", "curry", "rajma", "chana", "chole", "khichdi", "biryani", "pulao")) return null
+        return grams(250f, density(food).first)
     }
 
     /** "1 cup", 2 → "2 cups"; "½ cup", 2 → "2 × ½ cup". */
@@ -228,7 +273,7 @@ object Portions {
 
     /** What the drink is called on the Add button: "milk" for "Milk, 2%", the name itself otherwise. */
     fun drinkName(food: FoodItem): String =
-        if (',' in food.name) food.name.substringBefore(',').trim().lowercase() else food.name.trim()
+        if (',' in food.name || '(' in food.name) head(food.name) else food.name.trim()
 
     private fun genericDrinks(n: String) = buildList {
         if (spirit(n)) add("1 shot" to 43f)
@@ -388,17 +433,12 @@ object Portions {
 
     fun usual(food: FoodItem): Pair<String, Float> {
         if (food.perItem) return food.servingLabel.ifBlank { "1 item" } to 1f
-        if (spoonFood(food)) picks(food)?.let { return "1 tablespoon (${it[1].each.roundToInt()} g)" to it[1].each }
+        if (spoonFood(food)) picks(food)?.let { return "1 tablespoon · ${it[1].each.roundToInt()} g" to it[1].each }
         val u = if (isDrink(food)) "ml" else "g"
         val serving = servingAmount(food)
-        if (isDrink(food) && serving !in 100f..600f) return "1 glass (250 ml)" to 250f
-        val label = food.servingLabel.trim()
-        // A drink served as just "250 ml" (Health Canada's milk and juice): that's the glass.
-        if (isDrink(food) && Regex("""^\d+\s*ml$""").matches(label)) return "${serving.roundToInt()} ml" to serving
-        if (label.isNotBlank() && serving in 1f..WHOLE_MAX_G && !Regex("""^\d+\s*(g|ml)$""").matches(label)) {
-            val grams = "${serving.roundToInt()} $u"
-            return (if (grams.replace(" ", "") in label.replace(" ", "")) label else "$label ($grams)") to serving
-        }
+        if (isDrink(food) && serving !in 100f..600f) return "1 cup · 250 ml" to 250f
+        if (serving in 1f..WHOLE_MAX_G) sayAmount(food)?.let { return "$it · ${serving.roundToInt()} $u" to serving }
+        if (isDrink(food) && serving in 100f..600f) return "${serving.roundToInt()} ml" to serving
         return "100 $u" to 100f
     }
 

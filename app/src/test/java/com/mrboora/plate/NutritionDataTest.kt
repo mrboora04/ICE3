@@ -87,7 +87,7 @@ class NutritionDataTest {
         )!!
         assertEquals(355f, can.servingG, 0.01f)
         assertEquals("1 can (355 ml)", can.servingLabel)
-        assertEquals("1 can (355 ml)" to 355f, Portions.usual(can))
+        assertEquals("1 can · 355 ml" to 355f, Portions.usual(can))
         // 20 fl oz bottle: a pack in fl oz is read too.
         val bottle = OpenFoodFacts.parse(hit("Coca-Cola", "Coca-Cola", 42.3, 0.0, 10.66, 0.0, "100ml", null, "", "20 fl oz"))!!
         assertEquals(591f, bottle.servingG, 1f)
