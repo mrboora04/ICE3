@@ -92,8 +92,8 @@ class DrinkAmountTest {
         cnf.firstOrNull { it.name == "Coffee whitener (non dairy), liquid" }?.let { assertTrue(it.name, Portions.isDrink(it)) }
     }
 
-    @Test fun genericAndTinyServingsOpenInGrams() {
-        cnf.filter { it.servingLabel.trim().lowercase().startsWith("1 serving") || (it.servingG < 3f && !it.perItem) }
+    @Test fun genericServingsOpenInGrams() {
+        cnf.filter { it.servingLabel.trim().lowercase().startsWith("1 serving") }
             .filter { !Portions.spoonFood(it) }
             .forEach { assertEquals(it.name, null, Portions.picks(it)) }
     }

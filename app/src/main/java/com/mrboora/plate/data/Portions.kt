@@ -294,8 +294,8 @@ object Portions {
     fun picks(food: FoodItem): List<Pick>? {
         if (spoonFood(food)) return SPOONS.map { (l, h, ml) -> Pick(l, h, ml * density(food).first) }
         val unit = countUnit(food) ?: return null
-        // "1 serving" isn't something you count, and a 0.5 g cracker is weighed, not counted (2.16.0 sweep).
-        if (food.servingLabel.trim().lowercase().startsWith("1 serving") || food.servingG < 3f) return null
+        // "1 serving" isn't something you count (2.16.0 sweep). Tiny crackers still are: 40 of them is a real snack.
+        if (food.servingLabel.trim().lowercase().startsWith("1 serving")) return null
         // A whole cake or a head of cabbage isn't eaten by the piece: measure it instead.
         if (food.servingG > WHOLE_MAX_G) return null
         // The food's own listed size is one of the three; the others are a step either side.
