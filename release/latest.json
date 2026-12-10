@@ -1,11 +1,11 @@
 {
-  "versionCode": 43,
-  "versionName": "2.14.2",
+  "versionCode": 74,
+  "versionName": "2.16.0",
   "notes": [
-    "Eggs, rotis, spoons: pick Small · Regular · Large and how many; eggs can be whole or white",
-    "Widgets update live, right when you tap a button, and show the app's water drops",
-    "Forecast uses your average over every logged day, not just today"
+    "Your own foods come first, and you can change any dish your way: \"burger lettuce wrap no mayo\"",
+    "Menus from your country first, and every food shows where its numbers come from",
+    "Fill in missed days, see your log next to your scale, plus many fixes"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/main/release/Plate.apk",
-  "sha256": "6c101ebc78666e42bbce9312621747edaeb94daffcf011c25ae6dc67bf629d8f"
+  "sha256": "6259ab02a57a1f11593f31e358a92ddba5f651dfbafcd0ca7c4131ee0fd71ab9"
 }
