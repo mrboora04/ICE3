@@ -857,7 +857,8 @@ private fun FoodPage(food: FoodItem, fromRow: String?, onBack: () -> Unit, onCha
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         ) {
             content()
-            WhereFrom(food, Modifier.padding(16.dp))
+            // Drinks have a "Where from?" line in the amount sheet instead (2.16.0 design).
+            if (!(Portions.isDrink(food) && !food.perItem && Portions.picks(food) == null)) WhereFrom(food, Modifier.padding(16.dp))
         }
     }
 }
@@ -934,6 +935,28 @@ internal fun AmountSheet(
     var count by remember(food) { mutableStateOf(1) }
     LaunchedEffect(food) { Portions.picks(food)?.let { ps -> Portions.nearest(ps, g ?: ps[1].each).let { (i, n) -> sizeIdx = i; count = n } } }
     fun pick(ps: List<Portions.Pick>, i: Int, n: Int) { sizeIdx = i; count = n.coerceIn(1, Portions.MAX_COUNT); text = (ps[i].each * count).clean() }
+    // Drinks: "What did you drink from?" with one size and How many? (2.16.0 design).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val drinkMode = Portions.isDrink(chosen) && !food.perItem && picks == null
+    val drinks = remember(chosen) { if (drinkMode) Portions.drinkSizes(chosen, com.mrboora.plate.data.WaterContainers.load(context)) else emptyList() }
+    // Where it starts: editing finds the size and count that make the amount; new drinks start at
+    // their own can or bottle, else 1 cup.
+    val start = remember(drinks) {
+        when {
+            drinks.isEmpty() -> null
+            initial != null -> drinks.indices.firstNotNullOfOrNull { i -> (1..Portions.MAX_COUNT).firstOrNull { n -> drinks[i].ml * n == initial }?.let { i to it } }
+            drinks[0].name == "½ cup" -> drinks.indexOfFirst { it.name == "1 cup" }.coerceAtLeast(0) to 1
+            else -> 0 to 1
+        }
+    }
+    var drinkIdx by remember(drinks) { mutableStateOf(start?.first ?: 0) }
+    var drinkCount by remember(drinks) { mutableStateOf(start?.second ?: 1) }
+    fun pour(i: Int, n: Int) { drinkIdx = i; drinkCount = n.coerceIn(1, Portions.MAX_COUNT); text = (drinks[i].ml * drinkCount).clean() }
+    LaunchedEffect(drinks) {
+        if (drinks.isEmpty()) return@LaunchedEffect
+        if (start == null) exact = true else pour(start.first, start.second)
+    }
+    var whereFrom by remember(food) { mutableStateOf(false) }
     val sheet: @Composable (@Composable () -> Unit) -> Unit = { body ->
         if (inline) Column(Modifier.background(c.card).padding(top = 16.dp)) { body() }
         else ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) { body() }
@@ -943,7 +966,10 @@ internal fun AmountSheet(
             Text(chosen.name, style = MaterialTheme.typography.headlineSmall)
             if (food.brand.isNotBlank()) Text(food.brand, style = MaterialTheme.typography.bodyMedium, color = c.muted)
             Spacer(Modifier.height(16.dp))
-            if (picks != null && !exact) {
+            if (drinkMode && !exact) {
+                com.mrboora.plate.ui.components.DrinkSizePicker(drinks, drinkIdx, drinkCount, onChange = { i, n -> pour(i, n) })
+                TextButton({ exact = true }, contentPadding = PaddingValues(0.dp)) { Text("Type ml instead") }
+            } else if (picks != null && !exact) {
                 SizeCountPicker(
                     picks, sizeIdx, count, onChange = { i, n -> pick(picks, i, n) },
                     types = types?.map { it.first }, type = typeIdx, things = Portions.things(chosen),
@@ -960,6 +986,12 @@ internal fun AmountSheet(
             } else {
             // Typed grams can go back to Size · How many.
             // Snap to the size and count nearest the typed amount, so "3 large = 414 g" can't sit over 200 g.
+            if (exact && drinkMode) TextButton({
+                val ml = g ?: 250f
+                val i = drinks.indices.minByOrNull { kotlin.math.abs(drinks[it].ml - ml) } ?: 0
+                pour(i, (ml / drinks[i].ml).roundToInt().coerceAtLeast(1))
+                exact = false
+            }, contentPadding = PaddingValues(0.dp)) { Text("‹ Back to sizes") }
             if (exact && picks != null) TextButton({
                 Portions.nearest(picks, g ?: (picks[sizeIdx].each * count)).let { (i, n) -> pick(picks, i, n) }
                 exact = false
@@ -975,23 +1007,11 @@ internal fun AmountSheet(
                 listOf(0.5f, 1f, 2f, 3f).forEach { v ->
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} ×") })
                 }
-            } else if (picks == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else if (picks == null && !drinkMode) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Drinks in ml (glass, can and bottle are under Pour); food in grams.
                 val drink = Portions.isDrink(food)
-                val u = if (drink) "ml" else "g"
                 val serving = Portions.servingAmount(food)
-                val label = food.servingLabel
-                // No serving of its own: just "100 g", not "1 serving (100 g)".
-                FilterChip(g == serving, { text = serving.clean() }, label = {
-                    Text(when {
-                        label.isBlank() || Regex("""^\d+\s*(g|ml)$""").matches(label.trim()) -> "${serving.clean()} $u"
-                        // "1 cup" already has its number: not "1 1 cup", which reads as "11 cup" (2.16.0).
-                        Regex("""^[\d½¼¾⅓⅔]""").containsMatchIn(label.trim()) ->
-                            if (label.contains(serving.clean()) && label.contains(u)) label else "$label (${serving.clean()} $u)"
-                        label.contains(serving.clean()) && label.contains(u) -> "1 · $label"
-                        else -> "1 $label (${serving.clean()} $u)"
-                    })
-                })
+                FilterChip(g == serving, { text = serving.clean() }, label = { Text(Portions.servingChip(food)) })
                 if (serving != 100f) FilterChip(g == serving * 2, { text = (serving * 2).clean() }, label = { Text("× 2") })
                 if (!drink) listOf(50f, 100f, 200f).filter { it != serving }.forEach { v ->
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} g") })
@@ -999,11 +1019,28 @@ internal fun AmountSheet(
             }
             }
             // Cups, spoons and the hand guide are for foods you measure, not ones you count.
-            if (picks == null) PortionHelper(food, g) { text = it.clean() }
+            if (picks == null && !drinkMode) PortionHelper(food, g) { text = it.clean() }
             Spacer(Modifier.height(16.dp))
             // Drinks: typed ml → the weight the per-100 g values are for (250 ml milk = 258 g).
             val gg = Portions.weight(chosen, g ?: 0f)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val poured = drinks.getOrNull(drinkIdx)?.takeIf { drinkMode && !exact }
+            if (drinkMode) Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.ground).padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        (poured?.let { Portions.drinkAmount(it.name, drinkCount) + " · " } ?: "") + "${(g ?: 0f).clean()} ml",
+                        style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
+                    )
+                    Text("${if (chosen.isEstimate) "≈" else ""}${chosen.kcalFor(gg).roundToInt()}", style = PosterType.section)
+                    Text(" kcal", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+                fun part(name: String, v: Float, key: Char) = if (key in chosen.unknown) "$name –" else "$name ${v.roundToInt()} g"
+                Text(
+                    listOf(part("Protein", chosen.proteinFor(gg), 'p'), part("Carbs", chosen.carbsFor(gg), 'c'), part("Fat", chosen.fatFor(gg), 'f')).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 4.dp),
+                )
+            } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Num("kcal", chosen.kcalFor(gg), estimated = chosen.isEstimate)
                 Num("Protein", chosen.proteinFor(gg), "g", 'p' in chosen.unknown, 'p' in chosen.estimated)
                 Num("Carbs", chosen.carbsFor(gg), "g", 'c' in chosen.unknown, 'c' in chosen.estimated)
@@ -1034,7 +1071,17 @@ internal fun AmountSheet(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            Button({ g?.let { onConfirm(chosen, it) } }, enabled = g != null, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Add") }
+            Button({ g?.let { onConfirm(chosen, it) } }, enabled = g != null, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(poured?.let { "Add ${Portions.drinkAmount(it.name, drinkCount)} of ${Portions.drinkName(chosen)}" } ?: "Add")
+            }
+            // Drinks: one plain line in place of the long ml note and the source table; the table opens on tap.
+            if (drinkMode) com.mrboora.plate.data.Sources.numbersLine(chosen)?.let { line ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                    Text(line, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f, fill = false))
+                    TextButton({ whereFrom = !whereFrom }) { Text(if (whereFrom) "Hide" else "Where from?") }
+                }
+                if (whereFrom) WhereFrom(chosen, Modifier.padding(top = 4.dp))
+            }
         }
     }
 }

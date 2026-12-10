@@ -14,9 +14,22 @@ object Sources {
         food.source == FoodItem.Source.CUSTOM -> "You"
         food.origin == MENU && food.isEstimate -> "Estimated from the dish"
         food.origin == MENU -> "${food.brand} menu"
-        food.origin == PLATE -> "Typical values"
+        food.origin == PLATE -> "Plate's everyday list"
         food.origin.isNotBlank() -> food.origin
         else -> null
+    }
+
+    /** One plain line on the amount screen: "Numbers are Plate's usual values for milk, 2%." */
+    fun numbersLine(food: FoodItem): String? {
+        val whose = when {
+            food.source == FoodItem.Source.CUSTOM -> "your own values"
+            food.origin == MENU && food.isEstimate -> "estimated from the dish"
+            food.origin == MENU -> "${food.brand}'s menu values"
+            food.origin == PLATE -> "Plate's usual values"
+            food.origin.isNotBlank() -> "${food.origin}'s values"
+            else -> return null
+        }
+        return "Numbers are $whose for ${food.name.lowercase()}."
     }
 
     /** The grey line under a search row. */
