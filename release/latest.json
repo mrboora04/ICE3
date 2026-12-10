@@ -1,11 +1,11 @@
 {
-  "versionCode": 74,
-  "versionName": "2.16.0",
+  "versionCode": 75,
+  "versionName": "2.16.1",
   "notes": [
-    "Your own foods come first, and you can change any dish your way: \"burger lettuce wrap no mayo\"",
-    "Menus from your country first, and every food shows where its numbers come from",
-    "Fill in missed days, see your log next to your scale, plus many fixes"
+    "Drinks: pick what you drank from, then how many",
+    "Tap a food on Today to change, move or remove it",
+    "Amounts read like you'd say them: \"1 cup · 250 ml\""
   ],
-  "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/main/release/Plate.apk",
-  "sha256": "6259ab02a57a1f11593f31e358a92ddba5f651dfbafcd0ca7c4131ee0fd71ab9"
+  "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
+  "sha256": "fdcb4297a49b6904a2ad34d9377156b494ca168629d31c2cf4e970bb23363e68"
 }
