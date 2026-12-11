@@ -56,5 +56,20 @@ object MyFoods {
             .sortedWith(compareByDescending<SavedFood> { timesLogged[countKey(it.name, it.brand)] ?: 0 }.thenByDescending { it.lastUsed })
             .take(limit)
 
+    /**
+     * One word typed ("beer"): foods that *are* that thing come first, then the ones where it's only
+     * part of another name ("root beer", "Barq's Root Beer"). A food is that thing when the word
+     * starts its name or the part after its group ("Beer 6%", "Alcohol, beer, regular"). Order is
+     * otherwise kept. Longer searches are left as they are.
+     */
+    fun namedFirst(query: String, foods: List<FoodItem>): List<FoodItem> {
+        val t = terms(query).singleOrNull() ?: return foods
+        fun same(w: String?) = w != null && (w == t || w == t + "s" || t == w + "s")
+        // The name's first word, or the first word after a group ("Alcohol, beer, regular").
+        fun isIt(name: String) = name.lowercase().split(',').take(2).let { parts -> parts.any { same(Spelling.words(it).firstOrNull()) } }
+        val (it, rest) = foods.partition { f -> isIt(f.name) }
+        return it + rest
+    }
+
     fun countKey(name: String, brand: String) = "${brand.trim().lowercase()}|${name.trim().lowercase()}"
 }

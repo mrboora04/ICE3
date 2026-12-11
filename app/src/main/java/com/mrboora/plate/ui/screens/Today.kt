@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -293,7 +294,7 @@ private fun WaterCard(
 }
 
 /** Set the bottles, glasses and cups you drink from (up to four). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ContainersDialog(
     current: List<com.mrboora.plate.data.WaterContainers.Container>,
@@ -302,30 +303,41 @@ private fun ContainersDialog(
 ) {
     val W = com.mrboora.plate.data.WaterContainers
     val u = LocalUnits.current
-    val list = remember { androidx.compose.runtime.mutableStateListOf(*current.toTypedArray()) }
+    // Read fresh: a bowl may have been added from the How much sheet since Today loaded.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val list = remember { androidx.compose.runtime.mutableStateListOf(*(W.drinks(current) + W.bowls(W.load(context))).toTypedArray()) }
     var name by remember { mutableStateOf("") }
     var size by remember { mutableStateOf("") }
+    /** Adding a bowl (katori) instead of something to drink from. */
+    var bowl by remember { mutableStateOf(false) }
     val sizeMl = size.toNumber()?.let(u::mlFrom)?.takeIf { it in 20..3000 }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("What do you drink from?") },
         text = {
-            Column {
-                Text("Each one becomes a button on Today. One tap adds its amount.", style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text("Each one becomes a button on Today. One tap adds its amount. Bowls are offered on dal, sabji, rice and curd.", style = MaterialTheme.typography.bodySmall)
                 list.forEach { k ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${k.name} · ${u.volume(k.ml)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        IconButton({ list.remove(k) }, enabled = list.size > 1) { Icon(Icons.Rounded.Close, "Remove ${k.name}") }
+                        Text("${k.name} · ${u.volume(k.ml)}${if (k.bowl) " · bowl" else ""}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        IconButton({ list.remove(k) }, enabled = k.bowl || W.drinks(list).size > 1) { Icon(Icons.Rounded.Close, "Remove ${k.name}") }
                     }
                 }
-                if (list.size < W.MAX) {
+                if (list.count { it.bowl == bowl } < W.MAX || list.count { it.bowl != bowl } < W.MAX) {
                     Spacer(Modifier.height(6.dp))
                     Eyebrow("Add one")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.FilterChip(!bowl, { bowl = false; name = ""; size = "" }, { Text("To drink from") })
+                        androidx.compose.material3.FilterChip(bowl, { bowl = true; name = "Katori"; size = "" }, { Text("A bowl") })
+                    }
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        W.presets.forEach { p ->
+                        if (bowl) W.bowlPresets.forEach { p ->
+                            androidx.compose.material3.AssistChip({ size = u.volumeNumber(p.ml).replace(",", "") }, { Text("${p.name} · ${u.volume(p.ml)}") })
+                        } else W.presets.forEach { p ->
                             androidx.compose.material3.AssistChip({ name = p.name; size = u.volumeNumber(p.ml).replace(",", "") }, { Text("${p.name} ${u.volumeNumber(p.ml)}") })
                         }
                     }
+                    if (bowl) Text("Not sure? Fill it with water and weigh it: 1 g of water is 1 ml.", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.OutlinedTextField(name, { name = it.take(14) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
                         androidx.compose.material3.OutlinedTextField(
@@ -334,13 +346,13 @@ private fun ContainersDialog(
                         )
                     }
                     TextButton(
-                        { list += com.mrboora.plate.data.WaterContainers.Container(name.trim(), sizeMl!!); name = ""; size = "" },
-                        enabled = name.isNotBlank() && sizeMl != null,
+                        { list += com.mrboora.plate.data.WaterContainers.Container(name.trim(), sizeMl!!, bowl); name = if (bowl) "Katori" else ""; size = "" },
+                        enabled = name.isNotBlank() && sizeMl != null && list.count { it.bowl == bowl } < W.MAX,
                     ) { Text("Add") }
                 }
             }
         },
-        confirmButton = { TextButton({ onSave(list.toList()) }, enabled = list.isNotEmpty()) { Text("Save") } },
+        confirmButton = { TextButton({ onSave(list.toList()) }, enabled = W.drinks(list).isNotEmpty()) { Text("Save") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }
@@ -397,7 +409,7 @@ private fun MealsCard(
                 IndexLabel(i + 1, Modifier.padding(start = 4.dp, end = 10.dp).widthIn(min = 20.dp))
                 Column(Modifier.weight(1f).clickable { editing = e }) {
                     MenuLine(e.name, "${e.kcal.roundToInt()}", numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp))
-                    val brand = if (e.brand.isNotBlank()) "${e.brand} · " else ""
+                    val brand = if (e.brand.isNotBlank() && e.brand != com.mrboora.plate.data.Sources.PLATE_LIST) "${e.brand} · " else ""
                     val time = java.time.Instant.ofEpochMilli(e.createdAt).atZone(java.time.ZoneId.systemDefault())
                         .format(DateTimeFormatter.ofPattern("h:mm a"))
                     Text(

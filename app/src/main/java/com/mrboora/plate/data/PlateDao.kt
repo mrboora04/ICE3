@@ -62,6 +62,13 @@ interface PlateDao {
     @Query("DELETE FROM saved_food WHERE `key` = :key")
     suspend fun deleteFood(key: String)
 
+    /** The last time this food was logged (not a missed-day estimate). */
+    @Query("SELECT * FROM food_entry WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) AND LOWER(TRIM(brand)) = LOWER(TRIM(:brand)) AND unit != 'estimate' ORDER BY createdAt DESC LIMIT 1")
+    suspend fun lastOf(name: String, brand: String): FoodEntry?
+
+    @Query("SELECT * FROM food_entry WHERE day BETWEEN :from AND :to")
+    suspend fun entriesIn(from: Long, to: Long): List<FoodEntry>
+
     @Query("SELECT * FROM food_entry WHERE day BETWEEN :from AND :to ORDER BY day, createdAt")
     fun entriesBetween(from: Long, to: Long): Flow<List<FoodEntry>>
 

@@ -9,9 +9,17 @@ object Sources {
     const val MENU = "menu"
     const val PLATE = "Plate"
 
+    /**
+     * Answered requests that aren't from a restaurant (a 6% beer, banana skin) sit in the menu file
+     * under "Ingredients". That's a filing name, not a place: never show it as a brand.
+     */
+    const val PLATE_LIST = "Ingredients"
+    fun platesOwn(food: FoodItem): Boolean = food.brand == PLATE_LIST
+
     /** Who measured it: "Health Canada", "Tim Hortons menu", "Open Food Facts", "USDA". Null when unknown. */
     fun measuredBy(food: FoodItem): String? = when {
         food.source == FoodItem.Source.CUSTOM -> "You"
+        platesOwn(food) -> "Plate's estimate"
         food.origin == MENU && food.isEstimate -> "Estimated from the dish"
         food.origin == MENU -> "${food.brand} menu"
         food.origin == PLATE -> "Plate's estimate"
@@ -48,7 +56,7 @@ object Sources {
     }
 
     /** The row line names the chain itself, so the brand isn't repeated beside the serving. */
-    fun namesBrand(food: FoodItem): Boolean = food.origin == MENU && !food.isEstimate
+    fun namesBrand(food: FoodItem): Boolean = platesOwn(food) || (food.origin == MENU && !food.isEstimate)
 
     enum class Check { ADDS_UP, LOOKS_OFF, NOT_CHECKED }
 
