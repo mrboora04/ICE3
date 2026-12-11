@@ -123,6 +123,13 @@ object AppUpdates {
 
     /** Action on the intent Android's installer sends back to Plate. */
     const val ACTION_STATUS = "com.mrboora.plate.UPDATE_STATUS"
+    /**
+     * A one-time secret on the installer's answer. Plate's screen is open to other apps (it's the
+     * launcher), so without it any app could send a fake "answer" and have Plate open an intent
+     * of its choosing with Plate's own rights (security check, Dec 11).
+     */
+    private const val EXTRA_TOKEN = "com.mrboora.plate.UPDATE_TOKEN"
+    private const val KEY_TOKEN = "install_token"
 
     /** One tap from anywhere (the header badge, the card, the notification): download and install. */
     fun oneTap(context: Context, info: UpdateInfo) {
@@ -140,7 +147,8 @@ object AppUpdates {
         try {
             download(info.apkUrl, apk) { _install.value = InstallState.Downloading(it) }
             // The file must be exactly the one latest.json describes.
-            if (info.sha256.isNotBlank() && !info.sha256.equals(sha256(apk), ignoreCase = true)) {
+            // Every release file lists it; one without it isn't installed.
+            if (info.sha256.isBlank() || !info.sha256.equals(sha256(apk), ignoreCase = true)) {
                 throw Exception("The download was damaged. Try again.")
             }
             val installer = context.packageManager.packageInstaller
@@ -152,7 +160,9 @@ object AppUpdates {
                     apk.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
-                val back = Intent(context, MainActivity::class.java).setAction(ACTION_STATUS).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val token = java.util.UUID.randomUUID().toString()
+                prefs(context).edit().putString(KEY_TOKEN, token).commit()
+                val back = Intent(context, MainActivity::class.java).setAction(ACTION_STATUS).putExtra(EXTRA_TOKEN, token).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 // Mutable: the installer adds its answer to this intent.
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 session.commit(PendingIntent.getActivity(context, id, back, flags).intentSender)
@@ -201,14 +211,18 @@ object AppUpdates {
 
     /** Android's installer reports back: ask the user to confirm, or say why it didn't work. */
     fun onStatus(activity: android.app.Activity, intent: Intent) {
+        val token = intent.getStringExtra(EXTRA_TOKEN)
+        if (token == null || token != prefs(activity).getString(KEY_TOKEN, null)) return
         when (val st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                    // Only Android's own install prompt, never one that would hand out access to Plate's files.
+                    ?.takeIf { it.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0 }
                 if (confirm != null) runCatching { activity.startActivity(confirm) }
                     .onFailure { _install.value = InstallState.Failed("Android couldn't open its installer.") }
             }
-            PackageInstaller.STATUS_SUCCESS -> _install.value = InstallState.None
+            PackageInstaller.STATUS_SUCCESS -> { _install.value = InstallState.None; prefs(activity).edit().remove(KEY_TOKEN).apply() }
             else -> _install.value = InstallState.Failed(
                 when (st) {
                     PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled."
