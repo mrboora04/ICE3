@@ -135,7 +135,9 @@ object MenuUpdates {
         // The item: every word, or all but one when 3 or more were typed ("chocolate honey cruller").
         val found = r.itemTerms.count { t -> words.any { Spelling.close(t, it) } }
         if (!Spelling.enough(found, r.itemTerms.size)) return false
-        val asked = Spelling.numbers("${r.item} ${r.details}")
+        // Numbers in the item name it ("6% beer"); in the details only a strength counts ("6%"), not
+        // the size of the can or glass ("473 ml tall can"), which never shows in a row's name.
+        val asked = Spelling.numbers(r.item) + Regex("""(\d+(?:\.\d+)?)\s*%""").findAll(r.details).map { it.groupValues[1] }
         if (!asked.all { it in Spelling.numbers(row.name) }) return false
         // The item's own name, words and numbers ("Beer 6% (lager)" → beer, 6, lager), without size words.
         val nameWords = Spelling.words(row.name).filter { it !in SIZE_WORDS && !it.all(Char::isDigit) } // numbers count once, below

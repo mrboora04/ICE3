@@ -702,7 +702,7 @@ private fun AddFoodBody(
                 item {
                     when (val st = onlineState) {
                         "loading" -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        null -> if (online.isEmpty()) TextButton({ runOnline() }) { Text("Search packaged foods online for \"$query\"") }
+                        null -> if (online.isEmpty()) TextButton({ runOnline() }) { Text("Search packaged foods online for \"${query.trim()}\"") }
                         "none" -> Text("No packaged products match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                         else -> Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
@@ -875,7 +875,8 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
                 val parts = buildList {
                     add(usualLabel)
                     if (food.brand.isNotBlank() && !com.mrboora.plate.data.Sources.namesBrand(food)) add(food.brand)
-                    if (food.isEstimate) add("estimate")
+                    // The ≈ and the line below already say it's an estimate.
+                    if (food.isEstimate && com.mrboora.plate.data.Sources.line(food) == null) add("estimate")
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Who measured it, in plain words; a tag only when something is different from normal.
@@ -964,7 +965,7 @@ internal fun AmountSheet(
     sheet {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
             Text(chosen.name, style = MaterialTheme.typography.headlineSmall)
-            if (food.brand.isNotBlank()) Text(food.brand, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            if (food.brand.isNotBlank() && !com.mrboora.plate.data.Sources.platesOwn(food)) Text(food.brand, style = MaterialTheme.typography.bodyMedium, color = c.muted)
             if (editing != null) Text(editing.subtitle, style = MaterialTheme.typography.bodyMedium, color = c.muted)
             Spacer(Modifier.height(16.dp))
             if (drinkMode && !exact) {
