@@ -20,6 +20,7 @@ import com.mrboora.plate.data.Water
 import com.mrboora.plate.data.WeightEntry
 import com.mrboora.plate.data.toItem
 import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -447,6 +448,27 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         } else emptyList()
         val rest = saved + chains.filter { keys.add(it.key) } + everyday + canada.filter { keys.add(it.key) }
         return dish.filter { keys.add(it.key) } + com.mrboora.plate.data.MyFoods.namedFirst(q, rest)
+    }
+
+    /** "How much did you have?" for a homemade dish: the last amount and what fits the rest of [meal]'s day. */
+    suspend fun homemadeHelp(food: FoodItem, meal: com.mrboora.plate.data.Meal): com.mrboora.plate.data.HomemadeHelp = withContext(Dispatchers.Default) {
+        val H = com.mrboora.plate.data.HomemadeAmount
+        val t = today()
+        val last = dao.lastOf(food.name, food.brand)
+        val p = dao.profile().first()
+        val fits = p?.let { prof ->
+            val kg = currentWeight.value ?: prof.weightKg
+            val target = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value).kcal
+            val entries = dao.entriesIn(t - H.WINDOW_DAYS, t)
+            val logged = entries.filter { it.day == t }.sumOf { it.kcal.toDouble() }.toFloat()
+            val shares = H.shares(entries, t, com.mrboora.plate.data.Forecast.halfLoggedBelow(prof, kg))
+            H.fits(food, target, logged, meal, shares)
+        }
+        com.mrboora.plate.data.HomemadeHelp(
+            lastGrams = last?.let { if (it.unit == "item") it.grams * food.servingG else it.grams }?.let { (it / 5f).roundToInt() * 5f },
+            lastWhen = last?.let { H.whenLabel(it.day, it.meal, t) }.orEmpty(),
+            fitsGrams = fits,
+        )
     }
 
     /** Your saved and homemade foods matching any of the typed words, for "Made by you" on top. */

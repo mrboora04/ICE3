@@ -532,6 +532,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     dishes = vm.dishes,
                     country = country,
                     onAddOnce = { food, n -> vm.addEntry(meal, food, n, remember = false) },
+                    homemadeHelp = vm::homemadeHelp,
                 )
             }
             composable("edit") {
