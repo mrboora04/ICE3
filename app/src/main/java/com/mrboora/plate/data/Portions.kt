@@ -163,7 +163,7 @@ object Portions {
                 out += Portion("¾ $what", "", (ml * 0.75f).roundToInt().toFloat(), true, "ml")
                 out += Portion("½ $what", "", (ml * 0.5f).roundToInt().toFloat(), true, "ml")
             }
-            mine.filter { it.ml > 0 }.forEach { cup -> out += Portion("My ${cup.name.lowercase()}", "", cup.ml.toFloat(), true, "ml") }
+            mine.filter { it.ml > 0 && !it.bowl }.forEach { cup -> out += Portion("My ${cup.name.lowercase()}", "", cup.ml.toFloat(), true, "ml") }
             genericDrinks(n).forEach { (name, ml) -> if (out.none { it.grams == ml }) out += Portion(name, "", ml, true, "ml") }
             return out.distinctBy { it.name to it.grams }
         }
@@ -245,7 +245,7 @@ object Portions {
             out += DrinkSize("1 bottle", 341f); out += DrinkSize("1 can", 355f); out += DrinkSize("1 tall can", 473f)
         }
         val bottleOk = !has(n, "milk", "kefir", "lassi", "coffee", "latte", "cappuccino", "espresso", "chai", "wine") && !spirit(n)
-        mine.filter { it.ml > 0 }.forEach { c ->
+        mine.filter { it.ml > 0 && !it.bowl }.forEach { c ->
             val cn = c.name.lowercase()
             val bottle = has(cn, "bottle", "flask", "jug", "thermos")
             if (bottle && !bottleOk) return@forEach
@@ -260,8 +260,15 @@ object Portions {
     fun bowl(food: FoodItem): Float? {
         if (food.perItem || isDrink(food)) return null
         val n = food.name.lowercase()
-        if (!has(n, "dal", "daal", "dhal", "sabji", "sabzi", "subzi", "rice", "curry", "rajma", "chana", "chole", "khichdi", "biryani", "pulao")) return null
+        if (!has(n, "dal", "daal", "dhal", "sabji", "sabzi", "subzi", "rice", "curry", "rajma", "chana", "chole", "khichdi", "biryani", "pulao", "curd", "dahi", "raita")) return null
         return grams(250f, density(food).first)
+    }
+
+    /** The person's own bowls ("Katori · 175 g") for a bowl food, in grams of this food. Empty for other foods. */
+    fun myBowls(food: FoodItem, mine: List<WaterContainers.Container>): List<Portion> {
+        if (bowl(food) == null) return emptyList()
+        val d = density(food).first
+        return mine.filter { it.bowl }.map { Portion(it.name, "", grams(it.ml.toFloat(), d), true) }
     }
 
     /** "1 cup", 2 → "2 cups"; "½ cup", 2 → "2 × ½ cup". */

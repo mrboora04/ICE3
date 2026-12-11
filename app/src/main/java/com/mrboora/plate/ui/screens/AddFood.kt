@@ -939,6 +939,15 @@ internal fun AmountSheet(
     // Drinks: "What did you drink from?" with one size and How many? (2.16.0 design).
     val context = androidx.compose.ui.platform.LocalContext.current
     val drinkMode = Portions.isDrink(chosen) && !food.perItem && picks == null
+    // "+ My bowl": name your katori once, then it's a chip on every bowl food.
+    var addingBowl by remember { mutableStateOf(false) }
+    var bowlsSaved by remember { mutableStateOf(0) }
+    if (addingBowl) MyBowlDialog(onDismiss = { addingBowl = false }) { name, ml ->
+        com.mrboora.plate.data.WaterContainers.addBowl(context, name, ml)
+        bowlsSaved++
+        addingBowl = false
+        Portions.myBowls(food, com.mrboora.plate.data.WaterContainers.load(context)).firstOrNull { it.name == name }?.let { text = it.grams.clean() }
+    }
     val drinks = remember(chosen) { if (drinkMode) Portions.drinkSizes(chosen, com.mrboora.plate.data.WaterContainers.load(context)) else emptyList() }
     // Where it starts: editing finds the size and count that make the amount; new drinks start at
     // their own can or bottle, else 1 cup.
@@ -1015,8 +1024,13 @@ internal fun AmountSheet(
                 val serving = Portions.servingAmount(food)
                 FilterChip(g == serving, { text = serving.clean() }, label = { Text(Portions.servingChip(food)) })
                 if (serving != 100f) FilterChip(g == serving * 2, { text = (serving * 2).clean() }, label = { Text("× 2") })
-                // Dal, sabji, rice and curry: a bowl, in grams for this food.
-                Portions.bowl(food)?.takeIf { it != serving }?.let { b -> FilterChip(g == b, { text = b.clean() }, label = { Text("1 bowl · ${b.clean()} g") }) }
+                // Dal, sabji, rice, curry and curd: your own katori or bowl, else a plain 1-cup bowl.
+                val myBowls = remember(food, bowlsSaved) { Portions.myBowls(food, com.mrboora.plate.data.WaterContainers.load(context)) }
+                myBowls.forEach { b -> FilterChip(g == b.grams, { text = b.grams.clean() }, label = { Text("${b.name} · ${b.grams.clean()} g") }) }
+                if (myBowls.isEmpty()) {
+                    Portions.bowl(food)?.takeIf { it != serving }?.let { b -> FilterChip(g == b, { text = b.clean() }, label = { Text("1 bowl · ${b.clean()} g") }) }
+                    if (Portions.bowl(food) != null) AssistChip({ addingBowl = true }, label = { Text("+ My bowl") })
+                }
                 if (!drink) listOf(50f, 100f, 200f).filter { it != serving }.forEach { v ->
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} g") })
                 }
@@ -1318,5 +1332,47 @@ internal fun PortionHelper(food: FoodItem, current: Float?, onPick: (Float) -> U
         else if (exact) "Grams use this food's own Health Canada measure. Cups are 250 ml."
         else "≈ uses a typical weight for this kind of food. Cups are 250 ml.",
         style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp),
+    )
+}
+
+
+/**
+ * "+ My bowl" (Dec 11): the same name-and-size step as a water bottle, for the katori or bowl dal
+ * and sabji are eaten from. Saved with the drink containers, edited in the same list on Today.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun MyBowlDialog(onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+    val u = com.mrboora.plate.ui.components.LocalUnits.current
+    var name by remember { mutableStateOf("Katori") }
+    var size by remember { mutableStateOf("") }
+    val ml = size.toNumber()?.let(u::mlFrom)?.takeIf { it in 20..3000 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Your bowl") },
+        text = {
+            Column {
+                Text("Name the bowl you eat dal and sabji from, and how much it holds.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.mrboora.plate.data.WaterContainers.bowlPresets.forEach { p ->
+                        FilterChip(ml == p.ml, { size = u.volumeNumber(p.ml).replace(",", "") }, label = { Text("${p.name} · ${u.volume(p.ml)}") })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(name, { name = it.take(14) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        size, { size = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) }, label = { Text(u.volume.label) },
+                        singleLine = true, modifier = Modifier.width(90.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                Text(
+                    "Not sure? Fill it with water and weigh it: 1 g of water is 1 ml.",
+                    style = MaterialTheme.typography.bodySmall, color = Plate.colors.muted, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton({ onSave(name.trim(), ml!!) }, enabled = name.isNotBlank() && ml != null) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }
