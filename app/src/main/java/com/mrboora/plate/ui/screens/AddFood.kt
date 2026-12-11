@@ -163,7 +163,7 @@ fun AddFoodScreen(
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalCountry provides country,
-        LocalHomemade provides homemadeHelp?.let { h -> { f: FoodItem -> h(f, meal) } },
+        LocalHomemade provides homemadeHelp?.let { h -> val forMeal: suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp = { f -> h(f, meal) }; forMeal },
     ) {
     AddFoodBody(
         meal, dayText, recent, searchLocal, searchOnline, lookupBarcode, restaurantChains, restaurantMenu, shelfFoods, didYouMean,
