@@ -1,5 +1,5 @@
 # Notes for the next test build (shown in the Update card on test builds)
 
-- Drinks: pick what you drank from, then how many
-- Tap a food on Today to change, move or remove it
-- Amounts read like you'd say them: "1 cup · 250 ml"
+- Homemade dishes: "How much did you have?" (last time, your bowl, fits your day)
+- My bowl: name your katori once, it shows on dal, sabji, rice and curd
+- Beer before root beer, and safer in-app updates
