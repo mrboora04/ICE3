@@ -8,6 +8,7 @@ class PlateApplication : Application() {
         super.onCreate()
         com.mrboora.plate.data.CrashLog.install(this)
         com.mrboora.plate.data.Numbers.apply()
+        com.mrboora.plate.data.Premium.load(this)
     }
 
     /** A new phone language resets Java's locale: keep numbers English with 0-9 digits. */

@@ -226,6 +226,7 @@ fun ProfileScreen(
 
         item { UnitsCard(u, onUnits, Modifier.padding(horizontal = 16.dp)) }
         item { CountryCard(country, onCountry, Modifier.padding(horizontal = 16.dp)) }
+        if (com.mrboora.plate.data.Premium.testBuild()) item { PremiumCard(Modifier.padding(horizontal = 16.dp)) }
 
         item { extra() }
 
@@ -292,6 +293,25 @@ fun UnitsCard(u: Units.Prefs, onUnits: (Units.Prefs) -> Unit, modifier: Modifier
         UnitRow("Body weight", Units.Weight.entries, u.weight, { it.label }) { onUnits(u.copy(weight = it)) }
         UnitRow("Height", Units.Height.entries, u.height, { it.label }) { onUnits(u.copy(height = it)) }
         UnitRow("Drinks", Units.Volume.entries, u.volume, { it.label }) { onUnits(u.copy(volume = it)) }
+    }
+}
+
+/** Test builds only: see Plate as a premium user or a free one. */
+@Composable
+fun PremiumCard(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val on by com.mrboora.plate.data.Premium.on
+    PlateCard(modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Eyebrow("Premium (test builds)")
+                Text(
+                    if (on) "On: you see the premium features." else "Off: you see Plate as a free user.",
+                    style = MaterialTheme.typography.bodySmall, color = Plate.colors.muted,
+                )
+            }
+            androidx.compose.material3.Switch(on, { com.mrboora.plate.data.Premium.set(context, it) })
+        }
     }
 }
 

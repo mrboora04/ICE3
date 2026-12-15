@@ -432,7 +432,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                         )
                     },
                     logScale = { addWeight ->
-                        bodyCheck?.let { r ->
+                        // Premium (Dec 7): hidden when the premium switch is off.
+                        bodyCheck?.takeIf { com.mrboora.plate.data.Premium.on.value }?.let { r ->
                             com.mrboora.plate.ui.screens.LogScaleCard(
                                 r, profile, currentKg, burnFactor, PlateViewModel.today(),
                                 onApply = vm::applyBurnFactor, onAddWeight = addWeight,
