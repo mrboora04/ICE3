@@ -319,10 +319,14 @@ private fun AddFoodBody(
                 com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_A,
                 com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_E,
             )
+            // Zooms in by itself on small or far codes (cans, shiny labels).
+            .enableAutoZoom()
             .build()
         com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { barcode -> barcode.rawValue?.let(::lookupScanned) }
             .addOnFailureListener { showBarcode = true }
+            // Backed out of the camera (often because it wouldn't read): offer typing next.
+            .addOnCanceledListener { scanMsg = "Camera couldn't read it? Type the 12 or 13 digits printed under the bars." }
     }
 
     // Browsing: a shelf title ("Drinks", "Restaurants") and, for restaurants, a chain.
