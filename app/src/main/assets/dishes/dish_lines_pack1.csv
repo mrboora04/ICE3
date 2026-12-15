@@ -1,0 +1,194 @@
+dish_id,ingredient_id,amount,unit,grams_edible,plate_food,kcal
+91,black_pepper,0.5,tsp,1.1,"Spices, pepper, black",2.9
+91,vermicelli,0.333,cup,35.0,"Pasta (spaghetti, macaroni), enriched, dry",129.7
+91,celery,0.5,cup,50.5,"Celery, raw",7.1
+91,green_lentils,0.333,cup,63.9,"Lentils, mature seeds, dry",225.1
+91,cooked_chickpeas,0.333,cup,54.6,"Chickpeas (garbanzo beans, bengal gram), mature seeds, boiled",89.6
+91,dry_chickpeas,0.333,cup,66.6,"Chickpeas (garbanzo beans, bengal gram), mature seeds, dry",251.7
+91,tomato,2.0,each,246.0,"Tomato, red, ripe, raw, year round average",44.3
+91,beef,250.0,g,250.0,"Beef, ground, medium, raw",565.0
+91,all_purpose_flour,1.0,tbsp,7.8,"Grains, wheat flour, white, all purpose, unbleached",28.5
+103,lemon_juice,0.5,each,24.0,"Lemon juice, raw",5.3
+103,kashmiri_red_chilli_powder,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+103,chicken_leg_bone_in,4.0,each,700.0,"Chicken, broiler, leg, meat and skin, raw",1498.0
+103,dried_parsley,1.0,tsp,0.5,"Spices, parsley, dried",1.5
+103,coriander_powder,2.0,tsp,3.6,"Spices, coriander seed (cilantro)",10.7
+103,red_chilli_powder,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+103,yogurt,1.0,cup,245.0,"Yogourt (yogurt), 2-3.9% M.F., plain",122.5
+103,black_pepper,1.0,tsp,2.3,"Spices, pepper, black",5.8
+103,ginger_garlic_paste,1.0,tbsp,15.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",17.2
+103,cumin_powder,1.0,tsp,2.1,"Spices, cumin seed",7.9
+99,yogurt,0.5,cup,122.5,"Yogourt (yogurt), 2-3.9% M.F., plain",61.3
+99,ginger_garlic_paste,2.0,tsp,10.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",11.5
+99,chicken,500.0,g,500.0,"Chicken, broiler, meat only, raw",595.0
+99,cumin_powder,1.0,tsp,2.1,"Spices, cumin seed",7.9
+99,oil,4.0,tbsp,54.4,"Vegetable oil, canola",481.4
+99,black_pepper,1.0,tsp,2.3,"Spices, pepper, black",5.8
+99,cashews,15.0,each,24.0,"Nuts, cashew nuts, raw",132.7
+99,green_chilli,4.5,each,22.5,"Pepper, hot chili, red or green, raw",9.0
+100,red_chilli_powder,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+100,potato,2.0,each,426.0,"Potato, flesh and skin, raw",328.0
+100,cumin_powder,1.0,tsp,2.1,"Spices, cumin seed",7.9
+100,wheat_flour,1.5,cup,180.0,"Grains, wheat flour, whole wheat",664.2
+75,urad_dal,1.0,tsp,4.2,"Beans, mungo, mature seeds, dry",14.2
+75,chana_dal,0.5,tsp,2.1,"Chickpeas (garbanzo beans, bengal gram), mature seeds, dry",7.9
+75,desiccated_coconut,0.5,cup,40.0,"Coconut meat, desiccated, unsweetened",264.0
+75,onion,2.0,each,220.0,"Onion, raw",88.0
+75,garlic,2.5,each,7.5,"Garlic, raw",11.2
+75,fresh_red_chilli,2.0,each,10.0,"Pepper, hot chili, red or green, raw",4.0
+75,green_chilli,2.5,each,12.5,"Pepper, hot chili, red or green, raw",5.0
+75,peanuts,0.5,cup,73.0,"Peanuts, all types, raw",414.6
+75,tamarind_pulp,1.0,tsp,2.5,"Tamarind, raw",6.0
+75,turmeric,0.5,tsp,1.1,"Spices, turmeric, ground",3.4
+75,red_chilli_powder,0.333,tsp,0.6,"Spices, pepper, red or cayenne",1.9
+75,mustard_seeds,1.0,tsp,3.3,"Spices, mustard seed, yellow",16.8
+75,potato,3.0,each,639.0,"Potato, flesh and skin, raw",492.0
+73,rava_semolina,1.5,cup,250.5,"Grains, semolina",901.8
+73,mustard_seeds,1.0,tsp,3.3,"Spices, mustard seed, yellow",16.8
+73,oil,3.5,tbsp,47.6,"Vegetable oil, canola",421.3
+73,ginger_garlic_paste,0.5,tsp,2.5,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",2.9
+73,tomato,3.0,each,369.0,"Tomato, red, ripe, raw, year round average",66.4
+73,green_chilli,3.5,each,17.5,"Pepper, hot chili, red or green, raw",7.0
+73,garlic,0.5,tsp,1.4,"Garlic, raw",2.1
+73,red_chilli_powder,0.5,tsp,0.9,"Spices, pepper, red or cayenne",2.9
+45,oil,2.0,tbsp,27.2,"Vegetable oil, canola",240.7
+45,turmeric,0.25,tsp,0.6,"Spices, turmeric, ground",1.7
+45,cinnamon_stick,1.0,each,3.0,"Spices, cinnamon, ground",7.4
+45,onion,0.25,cup,40.0,"Onion, raw",16.0
+45,cardamom,2.0,each,0.4,"Spices, cardamom, ground",1.2
+45,rice,1.0,cup,185.0,"Grains, rice, white, long-grain, regular, dry",675.2
+45,green_chilli,2.0,each,10.0,"Pepper, hot chili, red or green, raw",4.0
+45,ginger_garlic_paste,1.0,tsp,5.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",5.7
+45,masoor_dal,0.25,cup,48.0,"Lentils, pink, mature seeds, dry",171.8
+45,cloves,2.0,each,0.2,"Spices, cloves, ground",0.5
+70,ginger_garlic_paste,2.0,tbsp,30.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",34.4
+70,medium_cut_lamb,500.0,g,500.0,"Lamb, Canadian, composite cuts, lean and fat, 3mm (1/8) trim, raw",1215.0
+70,black_pepper,1.0,tsp,2.3,"Spices, pepper, black",5.8
+70,tomato,5.0,each,615.0,"Tomato, red, ripe, raw, year round average",110.7
+50,bay_leaf,2.0,each,0.4,"Spices, bay leaf",1.3
+50,green_chilli,4.0,each,20.0,"Pepper, hot chili, red or green, raw",8.0
+50,sugar,0.5,tsp,2.1,"Sweets, sugars, granulated (white)",8.1
+50,onion,2.5,each,275.0,"Onion, raw",110.0
+50,cloves,6.0,each,0.6,"Spices, cloves, ground",1.6
+50,cumin_powder,1.5,tsp,3.2,"Spices, cumin seed",11.8
+50,turmeric,1.25,tsp,2.8,"Spices, turmeric, ground",8.6
+50,dried_red_chilli,2.0,each,1.0,"Pepper, hot chili, red, sun-dried",3.2
+50,yogurt,0.75,cup,183.8,"Yogourt (yogurt), 2-3.9% M.F., plain",91.9
+50,mutton,1.0,kg,750.0,"Game meat, goat, raw",817.5
+50,raw_papaya_paste,0.5,tbsp,4.5,"Papaya, raw",1.9
+50,salt,0.5,tsp,3.0,"Salt, table",0.0
+50,black_peppercorns,10.0,each,0.5,"Spices, pepper, black",1.3
+50,coriander,1.5,tsp,2.7,"Spices, coriander seed (cilantro)",8.0
+50,garlic,1.0,tbsp,8.5,"Garlic, raw",12.7
+50,kashmiri_red_chilli_powder,1.5,tsp,2.7,"Spices, pepper, red or cayenne",8.6
+50,cardamom,7.0,each,1.4,"Spices, cardamom, ground",4.4
+50,ginger,1.5,tbsp,9.0,"Ginger root, raw",7.2
+50,cinnamon,1.5,each,4.5,"Spices, cinnamon, ground",11.1
+50,mustard_oil,60.0,ml,60.0,"Vegetable oil, mustard",531.0
+32,green_chilli,2.0,each,10.0,"Pepper, hot chili, red or green, raw",4.0
+32,onion,0.5,each,55.0,"Onion, raw",22.0
+32,boiled_eggs,4.0,each,200.0,"Egg, chicken, whole, cooked, boiled in shell, hard-cooked",282.0
+32,coriander_leaves,0.5,cup,8.0,"Coriander (cilantro), raw",1.8
+32,turmeric,0.5,tsp,1.1,"Spices, turmeric, ground",3.4
+32,red_chilli_powder,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+32,desiccated_coconut,0.5,cup,40.0,"Coconut meat, desiccated, unsweetened",264.0
+32,cumin_seeds,1.5,tsp,3.2,"Spices, cumin seed",11.8
+32,mustard_seeds,1.0,tsp,3.3,"Spices, mustard seed, yellow",16.8
+32,tomato,5.0,each,615.0,"Tomato, red, ripe, raw, year round average",110.7
+32,chana_dal,0.25,cup,50.0,"Chickpeas (garbanzo beans, bengal gram), mature seeds, dry",189.0
+32,coriander_seeds,1.0,tsp,1.8,"Spices, coriander seed (cilantro)",5.4
+32,mint,0.5,cup,8.0,"Spices, spearmint, fresh",3.5
+22,tamarind_pulp,0.5,cup,60.0,"Tamarind, raw",143.4
+22,mustard_seeds,0.75,tsp,2.5,"Spices, mustard seed, yellow",12.6
+22,ginger_garlic_paste,1.0,tbsp,15.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",17.2
+22,fenugreek_seeds,0.75,tsp,2.8,"Spices, fenugreek seed",9.0
+22,desiccated_coconut,0.75,cup,60.0,"Coconut meat, desiccated, unsweetened",396.0
+22,coriander_seeds,1.0,tsp,1.8,"Spices, coriander seed (cilantro)",5.4
+22,oil,0.5,cup,109.0,"Vegetable oil, canola",964.7
+22,black_sesame,0.333,cup,52.6,"Seeds, sesame seeds, whole, roasted and toasted",297.3
+22,cumin_seeds,1.75,tsp,3.7,"Spices, cumin seed",13.8
+22,onion,1.0,each,110.0,"Onion, raw",44.0
+22,turmeric,0.5,tsp,1.1,"Spices, turmeric, ground",3.4
+22,peanuts,0.333,cup,48.6,"Peanuts, all types, raw",276.2
+18,poppy_seeds,0.125,cup,17.5,"Spices, poppy seed",91.9
+18,fenugreek_seeds,0.75,tsp,2.8,"Spices, fenugreek seed",9.0
+18,turmeric,0.5,tsp,1.1,"Spices, turmeric, ground",3.4
+18,mustard_seeds,0.75,tsp,2.5,"Spices, mustard seed, yellow",12.6
+18,black_sesame,0.25,cup,39.5,"Seeds, sesame seeds, whole, roasted and toasted",223.2
+18,onion,1.0,each,110.0,"Onion, raw",44.0
+18,peanuts,0.25,cup,36.5,"Peanuts, all types, raw",207.3
+18,oil,0.5,cup,109.0,"Vegetable oil, canola",964.7
+18,desiccated_coconut,0.5,cup,40.0,"Coconut meat, desiccated, unsweetened",264.0
+18,green_chilli,4.0,each,20.0,"Pepper, hot chili, red or green, raw",8.0
+18,tamarind_pulp,0.5,cup,60.0,"Tamarind, raw",143.4
+18,eggplant,6.0,each,480.0,"Eggplant (aubergine, brinjal), raw",120.0
+18,cumin_seeds,0.75,tsp,1.6,"Spices, cumin seed",5.9
+18,ginger_garlic_paste,1.0,tbsp,15.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",17.2
+36,turmeric,0.25,tsp,0.6,"Spices, turmeric, ground",1.7
+36,red_chilli_powder,1.0,tbsp,5.4,"Spices, pepper, red or cayenne",17.2
+36,basmati_rice,500.0,g,500.0,"Grains, rice, white, long-grain, regular, dry",1825.0
+36,ginger_garlic_paste,2.0,tbsp,30.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",34.4
+36,chicken,600.0,g,600.0,"Chicken, broiler, meat only, raw",714.0
+36,lemon_juice,1.0,tbsp,15.2,"Lemon juice, raw",3.3
+36,yogurt,250.0,g,250.0,"Yogourt (yogurt), 2-3.9% M.F., plain",125.0
+36,onion,2.0,tbsp,20.0,"Onion, raw",8.0
+36,ghee,2.0,tsp,8.6,"Butter, Clarified butter (ghee)",77.4
+36,onion,2.0,each,220.0,"Onion, raw",88.0
+10,coriander_leaves,0.5,cup,8.0,"Coriander (cilantro), raw",1.8
+10,ghee,0.25,cup,51.2,"Butter, Clarified butter (ghee)",461.2
+10,cloves,5.0,each,0.5,"Spices, cloves, ground",1.4
+10,almonds,6.0,each,7.2,"Nuts, almonds, dried, unblanched, unroasted",41.7
+10,urad_dal,0.25,cup,50.0,"Beans, mungo, mature seeds, dry",170.5
+10,turmeric,0.25,tsp,0.6,"Spices, turmeric, ground",1.7
+10,black_pepper,1.25,tsp,2.9,"Spices, pepper, black",7.2
+10,ghee_some_oil,6.0,tbsp,76.8,"Butter, Clarified butter (ghee)",691.2
+10,ginger_garlic_paste,2.0,tbsp,30.0,"own: computed: 50% Garlic, raw + 50% Ginger root, raw (Health Canada CNF)",34.4
+10,barley,0.333,cup,66.6,"Grains, barley, pearled, dry",234.4
+10,black_peppercorns,0.5,tsp,1.1,"Spices, pepper, black",2.9
+10,red_chilli_powder,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+10,yogurt,0.75,cup,183.8,"Yogourt (yogurt), 2-3.9% M.F., plain",91.9
+10,cardamom,5.0,each,1.0,"Spices, cardamom, ground",3.1
+10,onion,1.0,each,110.0,"Onion, raw",44.0
+10,mutton_with_bones,500.0,g,350.0,"Game meat, goat, raw",381.5
+10,cinnamon_stick,1.0,each,3.0,"Spices, cinnamon, ground",7.4
+10,mint,0.5,cup,8.0,"Spices, spearmint, fresh",3.5
+10,broken_wheat,0.333,cup,46.6,"Grains, bulgur, dry",159.4
+10,cashews,6.0,each,9.6,"Nuts, cashew nuts, raw",53.1
+10,chana_dal,1.0,tbsp,12.5,"Chickpeas (garbanzo beans, bengal gram), mature seeds, dry",47.2
+15,soy_sauce,2.0,tbsp,32.0,"Soy sauce (made with soy and wheat), shoyu, regular",17.0
+15,soft_tofu,0.5,each,170.0,"Tofu, silken, soft, shelf stable",93.5
+15,onion,0.5,each,55.0,"Onion, raw",22.0
+15,green_onion,3.0,each,45.0,"Onion, spring (green) or scallion (includes tops and bulb), raw",14.4
+15,well_fermented_kimchi,1.0,lb,453.6,"Cabbage, kimchi",68.0
+15,garlic,3.0,clove,9.0,"Garlic, raw",13.4
+15,kimchi_juice,0.25,cup,37.5,"Cabbage, kimchi",5.6
+15,sesame_oil,1.0,tbsp,13.6,"Vegetable oil, sesame",120.4
+15,beef,300.0,g,300.0,"Beef, ground, medium, raw",678.0
+9,black_pepper,1.5,tsp,3.4,"Spices, pepper, black",8.7
+9,beef,400.0,g,400.0,"Beef, ground, medium, raw",904.0
+9,butter,2.0,tbsp,28.4,"Butter, regular",203.6
+9,chilli_flakes,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+9,fresh_parsley,0.25,cup,15.0,"Parsley, fresh",5.4
+9,red_pepper,0.25,cup,37.2,"Pepper, sweet, red, raw",9.7
+9,sugar,0.5,tsp,2.1,"Sweets, sugars, granulated (white)",8.1
+9,tomato_paste,1.0,tbsp,16.0,"Tomato products, canned paste",13.1
+9,garlic,1.0,tbsp,8.5,"Garlic, raw",12.7
+9,green_bell_pepper,0.25,cup,37.2,"Pepper, sweet, green, raw",7.5
+9,lemon_juice,1.0,tbsp,15.2,"Lemon juice, raw",3.3
+9,tomato,0.5,cup,90.0,"Tomato, red, ripe, raw, year round average",16.2
+9,orzo,0.5,cup,52.5,"Pasta (spaghetti, macaroni), enriched, dry",194.8
+9,oil,2.0,tbsp,27.2,"Vegetable oil, canola",240.7
+9,paprika,1.0,tsp,2.3,"Spices, paprika",6.5
+9,fresh_parsley,1.0,tbsp,3.8,"Parsley, fresh",1.4
+23,oil,2.0,tbsp,27.2,"Vegetable oil, canola",240.7
+23,heavy_cream,0.333,cup,79.3,"Cream, whipping, 35% M.F.",260.0
+23,cayenne_pepper_or_red_chilli_powder,0.5,tsp,0.9,"Spices, pepper, red or cayenne",2.9
+23,black_pepper,1.0,tsp,2.3,"Spices, pepper, black",5.8
+23,garlic_powder,0.5,tsp,1.6,"Spices, garlic powder",5.1
+23,butter,2.0,tbsp,28.4,"Butter, regular",203.6
+23,garlic,2.0,tbsp,17.0,"Garlic, raw",25.3
+23,tomato_paste,4.0,tbsp,64.0,"Tomato products, canned paste",52.5
+23,chilli_flakes,1.0,tsp,1.8,"Spices, pepper, red or cayenne",5.7
+23,onion,0.5,each,55.0,"Onion, raw",22.0
+23,penne_pasta,1.5,cup,157.5,"Pasta (spaghetti, macaroni), enriched, dry",584.3
+23,oregano,1.0,tsp,1.0,"Spices, oregano, ground",2.6
