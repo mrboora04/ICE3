@@ -1,0 +1,164 @@
+package com.mrboora.plate.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.RiceBowl
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mrboora.plate.data.FoodItem
+import com.mrboora.plate.data.Meal
+import com.mrboora.plate.data.MealIdeas
+import com.mrboora.plate.ui.theme.Plate
+import kotlin.math.roundToInt
+
+/** What the add screen needs for "Not sure what to make?" (premium). */
+class IdeaHooks(
+    val ideas: suspend (Meal) -> List<MealIdeas.Idea>,
+    val onAdd: (Meal, MealIdeas.Idea, List<MealIdeas.Part>) -> Unit,
+    /** A pot made for more than one sitting: one portion, portions made, eaten now. */
+    val onCooked: (FoodItem, Int, Float) -> Unit,
+)
+
+val LocalIdeas = compositionLocalOf<IdeaHooks?> { null }
+
+/**
+ * "Not sure what to make?" under the search box (Design 1.2 mockup, approved Dec 15). Two or three
+ * ideas from dishes the person already cooks, leftovers first. Hidden when there's nothing to show.
+ */
+@Composable
+fun MealIdeasCard(meal: Meal, onDone: () -> Unit) {
+    val hooks = LocalIdeas.current ?: return
+    if (!com.mrboora.plate.data.Premium.on.value) return
+    val c = Plate.colors
+    // Worked out once per visit, so the list holds still while the screen is open.
+    val ranked = produceState<List<MealIdeas.Idea>?>(null, meal) { value = hooks.ideas(meal) }.value ?: return
+    if (ranked.isEmpty()) return
+    var page by rememberSaveable { mutableStateOf(0) }
+    var open by remember { mutableStateOf<MealIdeas.Idea?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Text("Not sure what to make?", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (ranked.first().kind == MealIdeas.Kind.START) "A few ideas to start with" else "Ideas from dishes you already cook",
+                style = MaterialTheme.typography.bodySmall, color = c.muted,
+            )
+        }
+        MealIdeas.page(ranked, page).forEach { idea ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
+                    .border(1.dp, c.muted.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                    .clickable { open = idea }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.RiceBowl, null, tint = c.accent, modifier = Modifier.size(36.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(idea.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("${MealIdeas.line(idea.sized)} · ${idea.reason}", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    if (idea.fits) Text("Fits your day", style = MaterialTheme.typography.bodySmall, color = c.good)
+                }
+            }
+        }
+        if (ranked.size > 3) TextButton({ page++ }) { Text("Show other ideas") }
+        Text("Tap an idea to see the amount and add it. Only dishes Plate can count are shown.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+    open?.let { idea -> IdeaSheet(idea, onDismiss = { open = null }) { parts -> hooks.onAdd(meal, idea, parts); open = null; onDone() } }
+}
+
+/** "Idea amount: sized to your day": each part with − and +, Fits your day or Your usual, one Add. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IdeaSheet(idea: MealIdeas.Idea, onDismiss: () -> Unit, onAdd: (List<MealIdeas.Part>) -> Unit) {
+    val c = Plate.colors
+    val amounts = remember(idea) { mutableStateListOf(*idea.sized.map { it.amount }.toTypedArray()) }
+    val parts = idea.usual.mapIndexed { i, p -> p.copy(amount = amounts[i]) }
+    val onFits = idea.fits && parts.map { it.amount } == idea.sized.map { it.amount }
+    val onUsual = parts.map { it.amount } == idea.usual.map { it.amount }
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.RiceBowl, null, tint = c.accent, modifier = Modifier.size(40.dp))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(idea.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (idea.kind) {
+                            MealIdeas.Kind.LEFTOVER -> "Your recipe, left from your pot"
+                            MealIdeas.Kind.USUAL -> "What you usually have"
+                            MealIdeas.Kind.DISH, MealIdeas.Kind.START -> "Plate's estimate · from a home recipe"
+                        },
+                        style = MaterialTheme.typography.bodyMedium, color = c.muted,
+                    )
+                }
+            }
+            if (onFits) {
+                Column(
+                    Modifier.padding(top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.dayOn)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text("✓ Fits your day", color = c.onDay, fontWeight = FontWeight.SemiBold)
+                    Text("Picked for what's left today and the meals still to come", style = MaterialTheme.typography.bodySmall, color = c.onDay)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            parts.forEachIndexed { i, p ->
+                val step = MealIdeas.step(p.food, idea.usual[i].amount)
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(MealIdeas.shortName(p.food.name).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                        Text(MealIdeas.amount(p), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    }
+                    FilledTonalIconButton({ amounts[i] = (amounts[i] - step).coerceAtLeast(step) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                    Text(MealIdeas.amount(p).substringBefore(" · "), Modifier.width(84.dp), style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                    FilledTonalIconButton({ amounts[i] = amounts[i] + step }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (idea.fits) FilterChip(onFits, { idea.sized.forEachIndexed { i, s -> amounts[i] = s.amount } }, { Text("Fits your day") })
+                FilterChip(onUsual, { idea.usual.forEachIndexed { i, u -> amounts[i] = u.amount } }, { Text("Your usual") })
+            }
+            Button({ onAdd(parts) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(56.dp)) {
+                Text("Add ${idea.name.replaceFirstChar { it.lowercase() }}")
+            }
+            Text(
+                "≈ %,d kcal".format(idea.kcal(parts).roundToInt()), Modifier.fillMaxWidth().padding(top = 10.dp),
+                style = MaterialTheme.typography.bodySmall, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}

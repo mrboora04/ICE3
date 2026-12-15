@@ -313,6 +313,13 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             )
         )
         if (remember) rememberFood(food)
+        // Eating from a pot leaves fewer leftovers (per-portion foods only).
+        if (food.perItem) {
+            val L = com.mrboora.plate.data.Leftovers
+            val app = getApplication<android.app.Application>()
+            val pots = L.load(app)
+            if (pots.any { it.key == food.key }) L.save(app, L.used(pots, food, grams))
+        }
     }
 
     /** Dishes and their parts for "Change it" (assets/dish_parts.txt). */
@@ -469,6 +476,58 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             lastWhen = last?.let { H.whenLabel(it.day, it.meal, t) }.orEmpty(),
             fitsGrams = fits,
         )
+    }
+
+    /** Plate's home dishes (dish pack 1, premium), one portion each. */
+    private val dishPack by lazy { com.mrboora.plate.data.DishPack(getApplication()) }
+
+    /**
+     * "Not sure what to make?" for [meal] (premium, Dec 15): leftovers, your usual plates, then
+     * home dishes, sized to what's left of today. Worked out from the diary on the phone.
+     */
+    suspend fun mealIdeas(meal: Meal): List<com.mrboora.plate.data.MealIdeas.Idea> = withContext(Dispatchers.Default) {
+        val I = com.mrboora.plate.data.MealIdeas
+        val H = com.mrboora.plate.data.HomemadeAmount
+        val t = today()
+        val now = System.currentTimeMillis()
+        val history = dao.entriesIn(t - I.HISTORY_DAYS, t)
+        val saved = dao.allSaved().associateBy { it.key }
+        // A diary row's food: the saved food if there is one, else the row itself (per unit eaten).
+        fun food(e: FoodEntry): FoodItem? = saved[e.name.trim().lowercase() + "|" + e.brand.trim().lowercase()]?.let(::current)
+            ?: if (e.grams <= 0f) null else if (e.unit == "item") FoodItem(e.name, e.brand, e.kcal / e.grams, e.protein / e.grams, e.carbs / e.grams, e.fat / e.grams, 1f, perItem = true)
+            else FoodItem(e.name, e.brand, e.kcal / e.grams * 100f, e.protein / e.grams * 100f, e.carbs / e.grams * 100f, e.fat / e.grams * 100f, e.grams)
+        val prof = dao.profile().first()
+        var budget: Float? = null
+        var proteinLow = false
+        if (prof != null) {
+            val kg = currentWeight.value ?: prof.weightKg
+            val targets = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value)
+            val todays = history.filter { it.day == t }
+            val logged = todays.sumOf { it.kcal.toDouble() }.toFloat()
+            val shares = H.shares(history, t, com.mrboora.plate.data.Forecast.halfLoggedBelow(prof, kg))
+            budget = I.budget(targets.kcal, logged, meal, shares)
+            // Low on protein: less of the day's protein than of its calories so far.
+            val p = todays.sumOf { it.protein.toDouble() }.toFloat()
+            proteinLow = targets.proteinG > 0 && targets.kcal > 0 && p / targets.proteinG < logged / targets.kcal - 0.1f
+        }
+        val pots = com.mrboora.plate.data.Leftovers.active(com.mrboora.plate.data.Leftovers.load(getApplication()), now)
+        I.rank(
+            meal, history, com.mrboora.plate.data.Leftovers.asIdeaPots(pots),
+            dishPack.all().map { it.portion() }, ::food, budget, proteinLow, now,
+        )
+    }
+
+    /** Logs every part of an idea; a leftover uses up its portions. */
+    fun addIdea(meal: Meal, idea: com.mrboora.plate.data.MealIdeas.Idea, parts: List<com.mrboora.plate.data.MealIdeas.Part>) {
+        parts.forEach { p -> addEntry(meal, p.food, p.amount, remember = idea.kind != com.mrboora.plate.data.MealIdeas.Kind.LEFTOVER) }
+    }
+
+    /** A pot made for [portions] sittings, [eaten] of them logged now: the rest are leftovers for 48 h. */
+    fun cooked(portion: FoodItem, portions: Int, eaten: Float) {
+        val L = com.mrboora.plate.data.Leftovers
+        val app = getApplication<android.app.Application>()
+        // Called right after saveMix, whose addEntry takes off what was eaten now: start the pot full.
+        L.save(app, L.cooked(L.load(app), portion, portions.toFloat(), 0f, System.currentTimeMillis()))
     }
 
     /** Your saved and homemade foods matching any of the typed words, for "Made by you" on top. */

@@ -534,6 +534,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     country = country,
                     onAddOnce = { food, n -> vm.addEntry(meal, food, n, remember = false) },
                     homemadeHelp = vm::homemadeHelp,
+                    ideaHooks = remember(vm) { com.mrboora.plate.ui.screens.IdeaHooks(vm::mealIdeas, vm::addIdea, vm::cooked) },
                 )
             }
             composable("edit") {

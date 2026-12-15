@@ -160,9 +160,12 @@ fun AddFoodScreen(
     country: String = "",
     /** For a homemade dish: the last amount you had and what fits the rest of this meal's day. */
     homemadeHelp: (suspend (FoodItem, Meal) -> com.mrboora.plate.data.HomemadeHelp)? = null,
+    /** "Not sure what to make?" (premium): ideas, adding one, and pots cooked for later. */
+    ideaHooks: IdeaHooks? = null,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalCountry provides country,
+        LocalIdeas provides ideaHooks,
         LocalHomemade provides homemadeHelp?.let { h -> val forMeal: suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp = { f -> h(f, meal) }; forMeal },
     ) {
     AddFoodBody(
@@ -272,6 +275,7 @@ private fun AddFoodBody(
             draft = if (useDraft) chipDraft ?: mixDraft else null,
             onRemember = onRemember,
             foodTypes = foodTypes,
+            onCooked = LocalIdeas.current?.onCooked ?: { _, _, _ -> },
         )
     }
     var local by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
@@ -555,6 +559,8 @@ private fun AddFoodBody(
                     items(shown, key = { "s" + it.key }) { FoodRow(it, "s" + it.key, { pickedFrom = "s" + it.key; picked = it }, null, ::quickAdd) }
                 }
             } else if (query.isBlank()) {
+                // Premium: a few ideas from what you already cook, sized to your day (Dec 15).
+                item { MealIdeasCard(meal, onDone = onBack) }
                 // Your own dishes first, one tap away, right under the search box.
                 item {
                     Eyebrow("Your dishes")

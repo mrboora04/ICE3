@@ -95,6 +95,8 @@ fun ShakeBuilder(
     /** Remember (label) or forget (null) the user's own reading of a word, e.g. "milk" → "Milk 3.25%". */
     onRemember: (word: String, label: String?) -> Unit = { _, _ -> },
     foodTypes: suspend (FoodItem) -> List<Pair<String, FoodItem>>? = { null },
+    /** A pot made for more than one sitting: one portion, how many portions, how many eaten now (leftovers). */
+    onCooked: (FoodItem, Int, Float) -> Unit = { _, _, _ -> },
 ) {
     val c = Plate.colors
     val foods = preview ?: produceState<Map<String, FoodItem>?>(null) { value = ingredients() }.value
@@ -165,7 +167,11 @@ fun ShakeBuilder(
     val canSave = parts.isNotEmpty() && rows.isNotEmpty() && rows.all { it.value != null } && ml != null
     val count = if (dishMode) ate else 1
     val saveLabel = "$count ${if (count > 1) (if (one.endsWith("ch") || one.endsWith("ss")) "${one}es" else "${one}s") else one} · ≈ %,d kcal".format((t.kcal / ((if (dishMode) slices else glasses).coerceAtLeast(1)) * count).roundToInt())
-    fun save() = onSave(Mix.build(shownName.ifBlank { auto }, parts, (if (dishMode) slices else glasses).coerceAtLeast(1), unit = one), count.toFloat())
+    fun save() {
+        val made = Mix.build(shownName.ifBlank { auto }, parts, n, unit = one)
+        onSave(made, count.toFloat())
+        if (n > 1) onCooked(made, n, count.toFloat())
+    }
     // Lines under "How I read it", corrected by tapping.
     val readLabels = remember { androidx.compose.runtime.mutableStateListOf(*(draft?.items?.map { it.label } ?: emptyList()).toTypedArray()) }
     var fixing by remember { mutableStateOf<Int?>(null) }
