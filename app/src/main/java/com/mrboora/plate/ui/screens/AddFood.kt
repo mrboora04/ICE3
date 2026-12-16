@@ -1,5 +1,7 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.rounded.RiceBowl
@@ -116,6 +118,9 @@ import kotlin.math.roundToInt
 private val tab = TextStyle(fontFeatureSettings = TABULAR)
 
 /** "How much did you have?" help for homemade dishes, given by the add screen to its amount sheet. */
+/** Keys of recently logged foods, for the "you had it last time" dot on beer rows. */
+val LocalRecentKeys = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
 val LocalHomemade = androidx.compose.runtime.compositionLocalOf<(suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp)?> { null }
 
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -166,6 +171,7 @@ fun AddFoodScreen(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalCountry provides country,
         LocalIdeas provides ideaHooks,
+        LocalRecentKeys provides recent.take(30).map { it.key }.toSet(),
         LocalHomemade provides homemadeHelp?.let { h -> val forMeal: suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp = { f -> h(f, meal) }; forMeal },
     ) {
     AddFoodBody(
@@ -247,6 +253,7 @@ private fun AddFoodBody(
     val c = Plate.colors
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf(startQuery) }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var showShake by rememberSaveable { mutableStateOf(false) }
     // Typed a description like "1 banana with 30 g berries and 400 ml milk": read it into a mix.
     val isMix = com.mrboora.plate.data.MixParser.looksLikeMix(query)
@@ -496,8 +503,10 @@ private fun AddFoodBody(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { if (!browsing) runOnline() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 )
+                // Opens with the keyboard up, ready to type (Design 1.2 audit, Dec 15).
+                LaunchedEffect(Unit) { if (startQuery.isBlank()) runCatching { searchFocus.requestFocus() } }
             }
 
             scanMsg?.let { msg ->
@@ -890,11 +899,17 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
                 // Menu board: the name, dots, and the calories for the amount people usually have
                 // (a tablespoon of peanut butter, 5 cubes of paneer), not per 100 g.
                 val (usualLabel, usualAmount) = remember(food) { Portions.usual(food) }
+                if (food.key in LocalRecentKeys.current && com.mrboora.plate.data.BeerList.abvOf(food) != null) {
+                    Box(Modifier.padding(bottom = 4.dp).size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.accent))
+                }
                 MenuLine(
                     food.name, "$approx${food.kcalFor(Portions.weight(food, usualAmount)).roundToInt()}", unit = "KCAL",
                     numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp), maxLines = 2,
                 )
                 val parts = buildList {
+                    // Beer brands: the strength, and a dot for the one you had last time (BrandSearch board).
+                    com.mrboora.plate.data.BeerList.abvOf(food)?.let { add(com.mrboora.plate.data.BeerList.abvText(it)) }
+                    if (food.key in LocalRecentKeys.current && com.mrboora.plate.data.BeerList.abvOf(food) != null) add("you had it last time")
                     add(usualLabel)
                     if (food.brand.isNotBlank() && !com.mrboora.plate.data.Sources.namesBrand(food)) add(food.brand)
                     // The ≈ and the line below already say it's an estimate.
@@ -924,7 +939,7 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
 }
 
 /** A logged food being changed: "Breakfast · 8:10 AM", its meal, and Move / Remove. */
-class LoggedEdit(val subtitle: String, val meal: Meal, val onMove: (Meal) -> Unit, val onRemove: () -> Unit)
+class LoggedEdit(val subtitle: String, val meal: Meal, val onMove: (Meal) -> Unit, val onRemove: () -> Unit, val onAnother: (() -> Unit)? = null)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1140,8 +1155,10 @@ internal fun AmountSheet(
                     else poured?.let { "Add ${Portions.drinkAmount(it.name, drinkCount)} of ${Portions.drinkName(chosen)}" } ?: "Add",
                 )
             }
-            if (editing != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+            if (editing != null) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // The same food again, same amount (Design 1.2 audit, Dec 15).
+                editing.onAnother?.let { another -> TextButton(another, contentPadding = PaddingValues(0.dp)) { Text("Add another", color = c.ink) } }
+                Box {
                     var moving by remember { mutableStateOf(false) }
                     TextButton({ moving = true }, contentPadding = PaddingValues(0.dp)) { Text("Move to another meal", color = c.ink) }
                     androidx.compose.material3.DropdownMenu(moving, { moving = false }) {

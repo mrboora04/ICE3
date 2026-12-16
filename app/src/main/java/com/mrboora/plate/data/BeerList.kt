@@ -11,7 +11,10 @@ class BeerList(private val context: Context) {
     @Volatile private var rows: List<Beer>? = null
 
     fun all(): List<Beer> = rows ?: synchronized(this) {
-        rows ?: context.assets.open(FILE).bufferedReader().useLines { lines -> parse(lines.drop(1)) }.also { rows = it }
+        rows ?: context.assets.open(FILE).bufferedReader().useLines { lines -> parse(lines.drop(1)) }.also { r ->
+            rows = r
+            r.forEach { strength[it.food.key] = it.abv }
+        }
     }
 
     fun search(query: String, limit: Int = 20): List<FoodItem> = find(all(), query).take(limit).map { it.food }
@@ -27,6 +30,13 @@ class BeerList(private val context: Context) {
 
     companion object {
         const val FILE = "beer_canada.csv"
+
+        /** Strength by food key, for the "6%" on a search row; filled when the list loads. */
+        private val strength = java.util.concurrent.ConcurrentHashMap<String, Float>()
+        fun abvOf(food: FoodItem): Float? = strength[food.key]
+
+        /** "6%", "4.7%". */
+        fun abvText(abv: Float): String = (if (abv % 1f == 0f) abv.toInt().toString() else "%.1f".format(java.util.Locale.US, abv)) + "%"
 
         /** Ethanol: 0.789 g per ml, 6.9 kcal per g (metabolisable energy). */
         private const val ETHANOL_KCAL_PER_ML = 0.789f * 6.9f
@@ -78,11 +88,11 @@ class BeerList(private val context: Context) {
         /** The source line's words for each kind of source. */
         fun origin(type: String): String = when (type) {
             "health canada" -> Sources.HEALTH_CANADA
-            "brand", "beer" -> "the brewer"
-            "liquor board" -> "the liquor board"
+            "brand", "beer" -> "Brewer's label"
+            "liquor board" -> "Liquor board"
             "beer store" -> "The Beer Store"
             "estimate" -> Sources.PLATE
-            else -> "a nutrition listing"
+            else -> "Nutrition listing"
         }
 
         /** What people call each size: 341 bottle, 355 can, 473 tall can, 740 big can, 568 pint. */

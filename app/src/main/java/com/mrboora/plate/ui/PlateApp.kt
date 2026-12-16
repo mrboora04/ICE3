@@ -376,6 +376,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     },
                     onWater = vm::addWater,
                     onAddPortion = vm::addPortion,
+                    onDuplicate = vm::duplicateEntry,
                     onSetAmount = vm::setAmount,
                     updateVersion = update?.versionName,
                     onUpdateTap = { update?.let { vm.showUpdate(); com.mrboora.plate.data.AppUpdates.oneTap(context, it) } },

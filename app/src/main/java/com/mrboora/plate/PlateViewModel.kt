@@ -337,6 +337,9 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restoreEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0)) }
 
+    /** "Add another": the same food and amount, logged now. */
+    fun duplicateEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0, createdAt = System.currentTimeMillis())) }
+
     /** Move a logged food to another meal ("Change a food you logged", Dec 10). */
     fun moveEntry(entry: FoodEntry, meal: Meal) = viewModelScope.launch { dao.updateEntry(entry.copy(meal = meal)) }
 
@@ -439,9 +442,30 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteWeight(entry: WeightEntry) = viewModelScope.launch { dao.deleteWeight(entry) }
 
+    /** Spelling twins from assets (dal/daal, sabji/sabzi, roti/chapati). */
+    private val twinGroups by lazy {
+        runCatching { com.mrboora.plate.data.Spelling.parseTwins(getApplication<android.app.Application>().assets.open("spelling_twins.txt").bufferedReader().readLines()) }.getOrDefault(emptyList())
+    }
+
+    /** Premium: Canadian beers by brand and alias (assets/beer_canada.csv). */
+    private val beers by lazy { com.mrboora.plate.data.BeerList(getApplication()) }
+
     suspend fun searchLocal(query: String): List<FoodItem> {
         val q = com.mrboora.plate.data.Numbers.ascii(query).trim()
         if (q.isEmpty()) return emptyList()
+        val variants = com.mrboora.plate.data.Spelling.twins(q, twinGroups)
+        val seen = HashSet<String>()
+        val found = variants.flatMap { searchOne(it) }.filter { seen.add(it.key) }
+        if (!com.mrboora.plate.data.Premium.on.value) return found
+        // Brands first (Busch Ice, Keith's), Health Canada's plain beer after them (BrandSearch board).
+        val brands = withContext(Dispatchers.Default) { beers.search(q) }.filter { seen.add(it.key) }
+        if (brands.isEmpty()) return found
+        val all = brands + found
+        val generic = all.filter { it.origin == com.mrboora.plate.data.Sources.HEALTH_CANADA && "beer" in it.name.lowercase() && "root" !in it.name.lowercase() }.toSet()
+        return all.filter { it !in generic } + generic
+    }
+
+    private suspend fun searchOne(q: String): List<FoodItem> {
         val saved = withContext(Dispatchers.Default) { dao.searchSaved(q).map(::current) }
         val keys = saved.map { it.key }.toMutableSet()
         val everyday = FoodCatalog.search(q).filter { keys.add(it.key) }

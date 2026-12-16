@@ -114,6 +114,8 @@ fun TodayScreen(
     /** The food behind a logged row, for the How much sheet; null keeps the plain amount box. */
     foodFor: (suspend (FoodEntry) -> com.mrboora.plate.data.FoodItem)? = null,
     onMove: (FoodEntry, Meal) -> Unit = { _, _ -> },
+    /** "Add another" on a logged food: the same food and amount again. */
+    onDuplicate: (FoodEntry) -> Unit = {},
 ) {
     val c = Plate.colors
     val eaten = entries.sumOf { it.kcal.toDouble() }.toFloat()
@@ -153,7 +155,7 @@ fun TodayScreen(
         item { WaterCard(waterMl, profile.waterGoalMl, onWater, waterContainers, onSaveContainers, Modifier.padding(horizontal = 16.dp)) }
         item(key = "selfie") { selfie() }
         item(key = "meals") {
-            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate, foodFor, onMove)
+            MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate, foodFor, onMove, onDuplicate)
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
@@ -368,6 +370,7 @@ private fun MealsCard(
     onSetEstimate: (FoodEntry, Float) -> Unit = { _, _ -> },
     foodFor: (suspend (FoodEntry) -> com.mrboora.plate.data.FoodItem)? = null,
     onMove: (FoodEntry, Meal) -> Unit = { _, _ -> },
+    onDuplicate: (FoodEntry) -> Unit = {},
 ) {
     val c = Plate.colors
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
@@ -384,6 +387,7 @@ private fun MealsCard(
                         "${e.meal.label} · $time", e.meal,
                         onMove = { m -> onMove(e, m); editing = null },
                         onRemove = { onDelete(e); editing = null },
+                        onAnother = { onDuplicate(e); editing = null },
                     ),
                 ) { _, amount -> onSetAmount(e, amount); editing = null }
             }
