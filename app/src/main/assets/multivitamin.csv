@@ -1,13 +1,14 @@
 key,amount,unit,note
-vitA,700,µg,PLACEHOLDER typical adult one-a-day; nutrition thread to confirm
+vitA,1200,µg,"RAE: 1000 IU retinol (300 µg) + 3000 IU beta-carotene (900 µg RAE, supplement 2:1). Only the 300 µg retinol counts toward the upper limit"
 vitC,90,mg,
-vitD,25,µg,1000 IU
-vitE,15,mg,
-vitK,30,µg,
-vitB6,2,mg,
-vitB12,6,µg,
-folate,400,µg,
+vitD,15,µg,600 IU
+vitE,22.5,mg,"50 IU synthetic dl-alpha-tocopheryl (0.45 mg per IU); the full amount counts toward the upper limit"
+vitK,25,µg,
+vitB6,5,mg,
+vitB12,20,µg,
+folate,1020,µg,"DFE: 600 µg folic acid x 1.7. The 600 µg folic acid counts toward the 1000 µg upper limit"
 calcium,200,mg,
 iron,10,mg,
-magnesium,50,mg,
-zinc,10,mg,
+magnesium,50,mg,"supplement magnesium counts toward the 350 mg upper limit (food magnesium does not)"
+zinc,7.5,mg,
+potassium,80,mg,
