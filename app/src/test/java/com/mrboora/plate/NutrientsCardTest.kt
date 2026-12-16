@@ -1,0 +1,75 @@
+package com.mrboora.plate
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.mrboora.plate.data.FoodEntry
+import com.mrboora.plate.data.FoodItem
+import com.mrboora.plate.data.Meal
+import com.mrboora.plate.data.NutrientsDay
+import com.mrboora.plate.ui.screens.NutrientHooks
+import com.mrboora.plate.ui.screens.NutrientsCard
+import com.mrboora.plate.ui.theme.Plate
+import com.mrboora.plate.ui.theme.PlateTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Renders the Nutrients card closed and open to docs/screenshots/review/ for the design check. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h1400dp-xxhdpi")
+class NutrientsCardTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun e(name: String, micros: String) =
+        FoodEntry(day = 20_000L, meal = Meal.LUNCH, name = name, brand = "", grams = 100f, kcal = 300f, protein = 0f, carbs = 0f, fat = 0f, micros = micros)
+
+    private val entries = listOf(
+        e("Dal (lentil curry)", "fibre=8;iron=4;calcium=60;vitD=0;potassium=600;magnesium=80;folate=180;sodium=900"),
+        e("Roti / chapati", "fibre=4;iron=2;sodium=500;magnesium=40"),
+        e("Coffee with sugar, milk 3.25%", "calcium=120;vitD=1;sugars=12;satfat=3;vitB12=0.4"),
+        e("Chicken wrap", ""), e("Samosa", ""),
+    )
+    private val milk = FoodItem("Milk, 3.25%", "", 60f, 3f, 5f, 3f, 250f, drink = true, micros = mapOf("vitD" to 1.9f, "calcium" to 113f))
+    private val hooks = NutrientHooks(
+        range = { NutrientsDay.range(entries, 20_000L, it) },
+        tip = { m, t, left -> NutrientsDay.tip(m, t, listOf(milk to 250f), left) },
+        onAddTip = {},
+    )
+
+    private fun save(name: String) {
+        rule.waitForIdle()
+        val bmp = capture(rule.activity)
+        val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots", "review").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun closedThenOpen() {
+        rule.setContent {
+            PlateTheme {
+                Box(Modifier.fillMaxSize().background(Plate.colors.ground).padding(16.dp_)) {
+                    NutrientsCard(entries, isToday = true, kcalLeft = 700f, hooks = hooks)
+                }
+            }
+        }
+        save("nutrients_closed")
+        rule.onNodeWithText("See all nutrients").performClick()
+        save("nutrients_open")
+        rule.onNodeWithText("7 days").performClick()
+        save("nutrients_7_days")
+    }
+}
+
+private val Int.dp_ get() = androidx.compose.ui.unit.Dp(this.toFloat())
