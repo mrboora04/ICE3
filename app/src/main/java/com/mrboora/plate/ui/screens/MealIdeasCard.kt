@@ -205,7 +205,7 @@ fun RepeatSection(meal: Meal, onMore: () -> Unit, onDone: (name: String, since: 
             Text("Your favourites", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 favs.forEach { f ->
-                    Fav(MealIdeas.line(f.usual).replaceFirstChar { it.uppercase() }) { add(f, f.usual) }
+                    Fav(f.name.replaceFirstChar { it.uppercase() }) { add(f, f.usual) }
                 }
                 Fav("More", plus = true, onClick = { more = true })
             }
