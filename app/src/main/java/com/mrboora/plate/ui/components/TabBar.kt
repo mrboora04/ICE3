@@ -199,7 +199,7 @@ fun PlateTabBar(
                 val isOn = i == selected
                 Column(
                     Modifier.weight(1f).heightIn(min = 56.dp)
-                        .selectable(selected = isOn, role = Role.Tab, onClick = { onSelect(i) }),
+                        .selectable(selected = isOn, role = Role.Tab, onClick = { if (!isOn) onSelect(i) }), // the tab you are on does nothing (Boora, Dec 16)
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(width = 56.dp, height = 32.dp), contentAlignment = Alignment.Center) {

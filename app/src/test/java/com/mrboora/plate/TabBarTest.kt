@@ -129,6 +129,19 @@ class TabBarTest {
         assertEquals(before[3], after[3])
     }
 
+    @Test fun tappingTheTabYouAreOnDoesNothing() {
+        var taps = 0
+        pick = 2
+        rule.mainClock.autoAdvance = false
+        rule.setContent { PlateTheme { PlateTabBar(pick, { taps++; pick = it }, picks = picks, letter = 'B') } }
+        rule.mainClock.advanceTimeBy(2500)
+        val before = picks.now.toList()
+        rule.onNodeWithText("Progress").performClick()
+        rule.mainClock.advanceTimeBy(2500)
+        assertEquals(0, taps)
+        assertEquals(before, picks.now.toList())
+    }
+
     @Test fun addFoodFollowsTheHabit() {
         bar(1)
         for (k in 0..4) { addKind = k; settle(); rule.mainClock.advanceTimeBy(2500); save("tabbar_add_$k") }
