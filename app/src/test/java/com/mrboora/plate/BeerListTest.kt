@@ -39,4 +39,11 @@ class BeerListTest {
         assertNull(keiths.food.micros["sugars"])
         assertEquals("1 bottle (341 ml)", keiths.food.servingLabel)
     }
+
+    @Test
+    fun weakSourcesShowTheApproxSignAndBuschSaysUsLabel() {
+        val busch = BeerList.find(beers, "busch ice").first().food
+        assertEquals("US label", busch.origin)
+        assertTrue(beers.filter { "recheck" in File("src/main/assets/beer_canada.csv").readLines().first { l -> l.startsWith(it.food.name + ",") }.lowercase() }.all { it.food.isEstimate })
+    }
 }

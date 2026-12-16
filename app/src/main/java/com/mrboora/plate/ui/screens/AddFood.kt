@@ -118,6 +118,9 @@ import kotlin.math.roundToInt
 private val tab = TextStyle(fontFeatureSettings = TABULAR)
 
 /** "How much did you have?" help for homemade dishes, given by the add screen to its amount sheet. */
+/** Set when the add screen stays open after adding and offers Undo (Design 1.2 audit, Dec 15). */
+val LocalUndo = androidx.compose.runtime.compositionLocalOf<((Long) -> Unit)?> { null }
+
 /** Keys of recently logged foods, for the "you had it last time" dot on beer rows. */
 val LocalRecentKeys = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
@@ -167,10 +170,13 @@ fun AddFoodScreen(
     homemadeHelp: (suspend (FoodItem, Meal) -> com.mrboora.plate.data.HomemadeHelp)? = null,
     /** "Not sure what to make?" (premium): ideas, adding one, and pots cooked for later. */
     ideaHooks: IdeaHooks? = null,
+    /** Undo on the snackbar after adding: removes what was added since that time. */
+    onUndoSince: ((Long) -> Unit)? = null,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalCountry provides country,
         LocalIdeas provides ideaHooks,
+        LocalUndo provides onUndoSince,
         LocalRecentKeys provides recent.take(30).map { it.key }.toSet(),
         LocalHomemade provides homemadeHelp?.let { h -> val forMeal: suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp = { f -> h(f, meal) }; forMeal },
     ) {
@@ -254,6 +260,18 @@ private fun AddFoodBody(
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf(startQuery) }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // After adding, stay in the list with Undo (Design 1.2 audit, Dec 15); without Undo, leave as before.
+    val undo = LocalUndo.current
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    val undoScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun added(name: String, since: Long) {
+        if (undo == null) { onBack(); return }
+        undoScope.launch {
+            snack.currentSnackbarData?.dismiss()
+            val r = snack.showSnackbar("$name added", "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) undo(since)
+        }
+    }
     var showShake by rememberSaveable { mutableStateOf(false) }
     // Typed a description like "1 banana with 30 g berries and 400 ml milk": read it into a mix.
     val isMix = com.mrboora.plate.data.MixParser.looksLikeMix(query)
@@ -397,8 +415,9 @@ private fun AddFoodBody(
     /** Logs the usual serving straight away: one item, or the food's serving size in grams. */
     fun quickAdd(food: FoodItem) {
         // Exactly what the row shows: a tablespoon of peanut butter, one roti, 100 g of cake.
+        val since = System.currentTimeMillis()
         onAdd(food, Portions.usual(food).second)
-        onBack()
+        added(food.name, since)
     }
 
     /** "Made at home: build it now": the homemade builder, named from what was typed. */
@@ -452,9 +471,10 @@ private fun AddFoodBody(
         ) {
             AmountSheet(open, initial = pickedAmount, onDismiss = { picked = null; pickedAmount = null }, foodTypes = foodTypes, inline = true) { chosen, grams ->
                 pickedAmount = null
+                val since = System.currentTimeMillis()
                 onAdd(chosen, grams)
                 picked = null
-                onBack()
+                added(chosen.name, since)
             }
         }
     } else
@@ -480,6 +500,7 @@ private fun AddFoodBody(
             )
         },
         containerColor = c.ground,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
     ) { pad ->
         // Read here: the list builder below isn't a composable, so it can't read it itself.
         val country = LocalCountry.current
@@ -569,7 +590,8 @@ private fun AddFoodBody(
                 }
             } else if (query.isBlank()) {
                 // Premium: a few ideas from what you already cook, sized to your day (Dec 15).
-                item { MealIdeasCard(meal, onDone = onBack) }
+                item { RepeatSection(meal, onMore = { runCatching { searchFocus.requestFocus() } }, onDone = { name, since -> added(name, since) }) }
+                item { MealIdeasCard(meal, onDone = { name, since -> added(name, since) }) }
                 // Your own dishes first, one tap away, right under the search box.
                 item {
                     Eyebrow("Your dishes")
@@ -672,7 +694,7 @@ private fun AddFoodBody(
                         Text(if (how.count { it == '=' } > 1) how.substringBefore(" = ") + " = " + how.substringAfterLast(" = ") else how,
                             style = MaterialTheme.typography.bodySmall, color = c.muted)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                            Button({ onAdd(food, grams / Portions.gramsPerMl(food)); onBack() }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
+                            Button({ val since = System.currentTimeMillis(); onAdd(food, grams / Portions.gramsPerMl(food)); added(food.name, since) }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
                             TextButton({ pickedAmount = grams; pickedFrom = null; picked = food }) { Text("Change") }
                         }
                     }

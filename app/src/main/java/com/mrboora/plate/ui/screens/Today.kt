@@ -1,5 +1,11 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
 import com.mrboora.plate.ui.components.LocalUnits
 import com.mrboora.plate.data.volume
 import com.mrboora.plate.data.volumeNumber
@@ -76,6 +82,18 @@ import kotlin.math.roundToInt
 
 private val tab = TextStyle(fontFeatureSettings = TABULAR)
 
+/**
+ * The date row's two lines (board "Date row", Boora's research, Dec 15): "Today" over "Tue, Dec 15";
+ * on other days the date over "Yesterday" or "3 days ago". Third: what TalkBack reads.
+ */
+fun dayLines(day: Long, today: Long = LocalDate.now().toEpochDay()): Triple<String, String, String> {
+    val d = LocalDate.ofEpochDay(day)
+    val date = d.format(DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.ENGLISH))
+    val ago = when (val n = today - day) { 0L -> "Today"; 1L -> "Yesterday"; else -> "$n days ago" }
+    val spoken = d.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.ENGLISH)) + if (day == today) ", today" else ", ${ago.lowercase()}"
+    return if (day == today) Triple("Today", date, spoken) else Triple(date, ago, spoken)
+}
+
 fun dayLabel(day: Long): String {
     val today = LocalDate.now().toEpochDay()
     return when (day) {
@@ -125,11 +143,27 @@ fun TodayScreen(
         item { banner() }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ onShiftDay(-1) }) { Icon(Icons.Rounded.ChevronLeft, "Previous day") }
-                TextButton(onClick = onToday, enabled = !isToday) {
-                    Text(dayLabel(day), style = MaterialTheme.typography.titleMedium, color = c.ink)
+                // Older is always to the left; "Today >" shows the way back from a past day.
+                IconButton({ onShiftDay(-1) }, Modifier.size(48.dp)) { Icon(Icons.Rounded.ChevronLeft, "Previous day") }
+                val (top, under, spoken) = dayLines(day)
+                Column(
+                    Modifier.padding(horizontal = 4.dp).semantics(mergeDescendants = true) { contentDescription = spoken },
+                ) {
+                    Text(top, style = MaterialTheme.typography.titleMedium, color = c.ink, maxLines = 1)
+                    Text(under, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1)
                 }
-                IconButton({ onShiftDay(1) }, enabled = !isToday) { Icon(Icons.Rounded.ChevronRight, "Next day") }
+                if (isToday) IconButton({}, Modifier.size(48.dp), enabled = false) { Icon(Icons.Rounded.ChevronRight, "Next day") }
+                else {
+                    Spacer(Modifier.width(4.dp))
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onToday,
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Go to today" },
+                        contentPadding = PaddingValues(start = 14.dp, end = 8.dp),
+                    ) {
+                        Text("Today", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp))
+                    }
+                }
                 if (updateVersion != null) {
                     Spacer(Modifier.weight(1f))
                     androidx.compose.material3.FilledTonalButton(

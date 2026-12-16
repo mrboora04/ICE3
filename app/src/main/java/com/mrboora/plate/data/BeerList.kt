@@ -57,7 +57,8 @@ class BeerList(private val context: Context) {
             val type = c[13].trim().lowercase()
             val worked = c[14].lowercase()
             val estimated = buildString {
-                if (type == "estimate") append('k')
+                // An estimate, or a weak source still to recheck: shown with ≈.
+                if (type == "estimate" || "recheck" in worked) append('k')
                 if ("protein" in worked) append('p')
                 if ("carbs" in worked) append('c')
             }
@@ -79,7 +80,8 @@ class BeerList(private val context: Context) {
                 drink = true,
                 // Blank sugars = no data, never 0.
                 micros = if (sugar != null) mapOf(Micro.SUGARS.key to sugar) else emptyMap(),
-                origin = origin(type),
+                // Numbers taken from the US label say so (Busch Ice, nutrition thread Dec 15).
+                origin = if (worked.startsWith("us label")) "US label" else origin(type),
                 countries = c[11].split('|').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
             )
             return Beer(food, c[2].split('|').map { it.trim() }.filter { it.isNotEmpty() }, c[3].toFloatOrNull() ?: 0f, sizes, default, type)

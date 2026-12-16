@@ -337,6 +337,9 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restoreEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0)) }
 
+    /** Undo right after adding: takes back everything added since [since] (an idea adds a few rows at once). */
+    fun undoAddsSince(since: Long) = viewModelScope.launch { dao.deleteSince(_day.value, since) }
+
     /** "Add another": the same food and amount, logged now. */
     fun duplicateEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0, createdAt = System.currentTimeMillis())) }
 
@@ -515,11 +518,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val t = today()
         val now = System.currentTimeMillis()
         val history = dao.entriesIn(t - I.HISTORY_DAYS, t)
-        val saved = dao.allSaved().associateBy { it.key }
-        // A diary row's food: the saved food if there is one, else the row itself (per unit eaten).
-        fun food(e: FoodEntry): FoodItem? = saved[e.name.trim().lowercase() + "|" + e.brand.trim().lowercase()]?.let(::current)
-            ?: if (e.grams <= 0f) null else if (e.unit == "item") FoodItem(e.name, e.brand, e.kcal / e.grams, e.protein / e.grams, e.carbs / e.grams, e.fat / e.grams, 1f, perItem = true)
-            else FoodItem(e.name, e.brand, e.kcal / e.grams * 100f, e.protein / e.grams * 100f, e.carbs / e.grams * 100f, e.fat / e.grams * 100f, e.grams)
+        val food = foodOfRow(dao.allSaved().associateBy { it.key })
         val prof = dao.profile().first()
         var budget: Float? = null
         var proteinLow = false
@@ -537,8 +536,40 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val pots = com.mrboora.plate.data.Leftovers.active(com.mrboora.plate.data.Leftovers.load(getApplication()), now)
         I.rank(
             meal, history, com.mrboora.plate.data.Leftovers.asIdeaPots(pots),
-            dishPack.all().map { it.portion() }, ::food, budget, proteinLow, now,
+            dishPack.all().map { it.portion() }, food, budget, proteinLow, now,
         )
+    }
+
+    /** A diary row's food: the saved food if there is one, else the row itself (per unit eaten). */
+    private fun foodOfRow(saved: Map<String, com.mrboora.plate.data.SavedFood>): (FoodEntry) -> FoodItem? = { e ->
+        saved[e.name.trim().lowercase() + "|" + e.brand.trim().lowercase()]?.let(::current)
+            ?: if (e.grams <= 0f) null else if (e.unit == "item") FoodItem(e.name, e.brand, e.kcal / e.grams, e.protein / e.grams, e.carbs / e.grams, e.fat / e.grams, 1f, perItem = true)
+            else FoodItem(e.name, e.brand, e.kcal / e.grams * 100f, e.protein / e.grams * 100f, e.carbs / e.grams * 100f, e.fat / e.grams * 100f, e.grams)
+    }
+
+    /** "Your favourites" (Repeat board, premium): your three most usual plates for [meal], at your usual size. */
+    suspend fun favourites(meal: Meal): List<com.mrboora.plate.data.MealIdeas.Idea> = withContext(Dispatchers.Default) {
+        val I = com.mrboora.plate.data.MealIdeas
+        val t = today()
+        val real = I.realHistory(dao.entriesIn(t - I.HISTORY_DAYS, t))
+        I.usualPlates(real, meal, foodOfRow(dao.allSaved().associateBy { it.key }))
+            .sortedWith(compareByDescending<Pair<List<I.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
+            .take(3).map { (parts, _) -> I.Idea(I.nameOf(parts), I.Kind.USUAL, parts, parts, false, "your usual") }
+    }
+
+    /** Last night's dinner as it was logged, for "Leftovers from last night?"; empty if nothing was logged. */
+    suspend fun lastNight(): List<com.mrboora.plate.data.MealIdeas.Part> = withContext(Dispatchers.Default) {
+        val t = today()
+        val food = foodOfRow(dao.allSaved().associateBy { it.key })
+        val rows = dao.entriesIn(t - 1, t - 1).filter { it.meal == Meal.DINNER && it.unit != com.mrboora.plate.data.MissedDays.UNIT && it.grams > 0f }
+        rows.mapNotNull { e -> food(e)?.let { com.mrboora.plate.data.MealIdeas.Part(it, e.grams) } }
+    }
+
+    /** "Clear leftovers": the pot is gone at once. */
+    fun clearLeftover(food: FoodItem) {
+        val L = com.mrboora.plate.data.Leftovers
+        val app = getApplication<android.app.Application>()
+        L.save(app, L.clear(L.load(app), food))
     }
 
     /** Logs every part of an idea; a leftover uses up its portions. */

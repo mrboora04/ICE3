@@ -15,6 +15,8 @@ class DishPackTest {
     fun seventeenDishesWithTheirLines() {
         assertEquals(17, dishes.size)
         assertTrue(dishes.all { it.lines.isNotEmpty() })
+        // Dish 62 was a copy of 22 and stays out.
+        assertTrue(dishes.none { it.id == 62 })
     }
 
     @Test

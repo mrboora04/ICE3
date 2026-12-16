@@ -51,6 +51,9 @@ class IdeaHooks(
     val onAdd: (Meal, MealIdeas.Idea, List<MealIdeas.Part>) -> Unit,
     /** A pot made for more than one sitting: one portion, portions made, eaten now. */
     val onCooked: (FoodItem, Int, Float) -> Unit,
+    val onClearLeftover: (FoodItem) -> Unit = {},
+    val favourites: suspend (Meal) -> List<MealIdeas.Idea> = { emptyList() },
+    val lastNight: suspend () -> List<MealIdeas.Part> = { emptyList() },
 )
 
 val LocalIdeas = compositionLocalOf<IdeaHooks?> { null }
@@ -60,7 +63,7 @@ val LocalIdeas = compositionLocalOf<IdeaHooks?> { null }
  * ideas from dishes the person already cooks, leftovers first. Hidden when there's nothing to show.
  */
 @Composable
-fun MealIdeasCard(meal: Meal, onDone: () -> Unit) {
+fun MealIdeasCard(meal: Meal, onDone: (name: String, since: Long) -> Unit) {
     val hooks = LocalIdeas.current ?: return
     if (!com.mrboora.plate.data.Premium.on.value) return
     val c = Plate.colors
@@ -69,6 +72,10 @@ fun MealIdeasCard(meal: Meal, onDone: () -> Unit) {
     if (ranked.isEmpty()) return
     var page by rememberSaveable { mutableStateOf(0) }
     var open by remember { mutableStateOf<MealIdeas.Idea?>(null) }
+    // Cleared leftovers go at once, without working the list out again.
+    val cleared = remember { mutableStateListOf<String>() }
+    val shown = ranked.filter { it.kind != MealIdeas.Kind.LEFTOVER || it.usual.first().food.key !in cleared }
+    if (shown.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column {
             Text("Not sure what to make?", style = MaterialTheme.typography.titleMedium)
@@ -77,7 +84,7 @@ fun MealIdeasCard(meal: Meal, onDone: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = c.muted,
             )
         }
-        MealIdeas.page(ranked, page).forEach { idea ->
+        MealIdeas.page(shown, page).forEach { idea ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
                     .border(1.dp, c.muted.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
@@ -93,16 +100,17 @@ fun MealIdeasCard(meal: Meal, onDone: () -> Unit) {
                 }
             }
         }
-        if (ranked.size > 3) TextButton({ page++ }) { Text("Show other ideas") }
+        if (shown.size > 3) TextButton({ page++ }) { Text("Show other ideas") }
         Text("Tap an idea to see the amount and add it. Only dishes Plate can count are shown.", style = MaterialTheme.typography.bodySmall, color = c.muted)
     }
-    open?.let { idea -> IdeaSheet(idea, onDismiss = { open = null }) { parts -> hooks.onAdd(meal, idea, parts); open = null; onDone() } }
+    open?.let { idea -> IdeaSheet(idea, onDismiss = { open = null },
+        onClear = if (idea.kind == MealIdeas.Kind.LEFTOVER) ({ val f = idea.usual.first().food; hooks.onClearLeftover(f); cleared += f.key; open = null }) else null) { parts -> val since = System.currentTimeMillis(); hooks.onAdd(meal, idea, parts); open = null; onDone(idea.name, since) } }
 }
 
 /** "Idea amount: sized to your day": each part with − and +, Fits your day or Your usual, one Add. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun IdeaSheet(idea: MealIdeas.Idea, onDismiss: () -> Unit, onAdd: (List<MealIdeas.Part>) -> Unit) {
+private fun IdeaSheet(idea: MealIdeas.Idea, onDismiss: () -> Unit, onClear: (() -> Unit)? = null, onAdd: (List<MealIdeas.Part>) -> Unit) {
     val c = Plate.colors
     val amounts = remember(idea) { mutableStateListOf(*idea.sized.map { it.amount }.toTypedArray()) }
     val parts = idea.usual.mapIndexed { i, p -> p.copy(amount = amounts[i]) }
@@ -159,6 +167,82 @@ private fun IdeaSheet(idea: MealIdeas.Idea, onDismiss: () -> Unit, onAdd: (List<
                 "≈ %,d kcal".format(idea.kcal(parts).roundToInt()), Modifier.fillMaxWidth().padding(top = 10.dp),
                 style = MaterialTheme.typography.bodySmall, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            if (onClear != null) TextButton(onClear, Modifier.align(Alignment.CenterHorizontally)) { Text("None left, clear it") }
         }
+    }
+}
+
+/**
+ * "Your favourites" and "Leftovers from last night?" (Repeat board, premium): your usual plates
+ * as one-tap circles at your usual size, and last night's dinner again. Adding stays on the
+ * screen with Undo.
+ */
+@Composable
+fun RepeatSection(meal: Meal, onMore: () -> Unit, onDone: (name: String, since: Long) -> Unit) {
+    val hooks = LocalIdeas.current ?: return
+    if (!com.mrboora.plate.data.Premium.on.value) return
+    val c = Plate.colors
+    val favs = produceState<List<MealIdeas.Idea>>(emptyList(), meal) { value = hooks.favourites(meal) }.value
+    val night = produceState<List<MealIdeas.Part>>(emptyList()) { value = hooks.lastNight() }.value
+    var some by remember { mutableStateOf<MealIdeas.Idea?>(null) }
+    fun add(idea: MealIdeas.Idea, parts: List<MealIdeas.Part>) {
+        val since = System.currentTimeMillis()
+        hooks.onAdd(meal, idea, parts)
+        onDone(idea.name, since)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (favs.isNotEmpty()) Column {
+            Text("Your favourites", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                favs.forEach { f ->
+                    Fav(MealIdeas.line(f.usual).replaceFirstChar { it.uppercase() }) { add(f, f.usual) }
+                }
+                Fav("More", plus = true, onClick = onMore)
+            }
+            Text("One tap, your usual size.", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+        if (night.isNotEmpty() && meal != Meal.BREAKFAST) {
+            val idea = MealIdeas.Idea(MealIdeas.nameOf(night), MealIdeas.Kind.USUAL, night, night, false, "last night")
+            val homemade = night.any { it.food.brand == "Homemade" }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card)
+                    .border(1.dp, c.muted.copy(alpha = 0.25f), RoundedCornerShape(24.dp)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.RiceBowl, null, tint = c.accent, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(if (homemade) "Leftovers from last night?" else "Last night's dinner", style = MaterialTheme.typography.titleMedium)
+                        Text(idea.name, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button({ add(idea, night) }, Modifier.weight(1f).height(48.dp)) { Text("Add it all") }
+                    androidx.compose.material3.OutlinedButton({ some = idea }, Modifier.height(48.dp)) { Text("Just some") }
+                }
+            }
+        }
+    }
+    some?.let { idea -> IdeaSheet(idea, onDismiss = { some = null }) { parts -> some = null; add(idea, parts) } }
+}
+
+@Composable
+private fun Fav(label: String, plus: Boolean = false, onClick: () -> Unit) {
+    val c = Plate.colors
+    Column(
+        Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.card)
+                .border(1.dp, c.muted.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (plus) Text("+", style = MaterialTheme.typography.headlineSmall, color = c.muted)
+            else Icon(Icons.Rounded.RiceBowl, null, tint = c.accent, modifier = Modifier.size(30.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
+            modifier = Modifier.padding(top = 6.dp), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

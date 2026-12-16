@@ -28,6 +28,10 @@ interface PlateDao {
     @Delete
     suspend fun deleteEntry(entry: FoodEntry)
 
+    /** Undo on the add screen: what was just added on [day] since [since]. */
+    @Query("DELETE FROM food_entry WHERE day = :day AND createdAt >= :since")
+    suspend fun deleteSince(day: Long, since: Long)
+
     @androidx.room.Update
     suspend fun updateEntry(entry: FoodEntry)
 
