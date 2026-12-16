@@ -329,34 +329,50 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     }
 
     val showBar = Tab.entries.any { it.route == route }
+    // Where the tab bar's bubble last was, so coming back from Add food slides it home.
+    var barLast by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    var barPick by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    val still = com.mrboora.plate.ui.components.reduceMotion()
     Scaffold(
         containerColor = Plate.colors.ground,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (showBar) {
-                NavigationBar(containerColor = Plate.colors.card) {
-                    Tab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = route == tab.route,
-                            onClick = {
-                                nav.navigate(tab.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, null) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = Plate.colors.track),
-                        )
-                    }
-                }
+                // Today, Add food, Progress, Profile (boards "One tab to the next" + "Tab icons").
+                // Add food isn't a place you stay: the bubble starts towards it, then Add food opens for
+                // the meal that fits the time of day; back slides the bubble home again.
+                val tabIndex = when (route) { Tab.PROGRESS.route -> 2; Tab.PROFILE.route -> 3; else -> 0 }
+                val shown = barPick ?: tabIndex
+                com.mrboora.plate.ui.components.PlateTabBar(
+                    selected = shown,
+                    from = barLast,
+                    still = still,
+                    onSelect = { i ->
+                        if (i == 1) {
+                            barPick = 1
+                            scope.launch {
+                                if (!still) kotlinx.coroutines.delay(220)
+                                barLast = 1
+                                nav.navigate("add/${Meal.forNow().name}")
+                                barPick = null
+                            }
+                        } else {
+                            val tab = if (i == 2) Tab.PROGRESS else if (i == 3) Tab.PROFILE else Tab.TODAY
+                            nav.navigate(tab.route) {
+                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    },
+                )
+                androidx.compose.runtime.SideEffect { if (barPick == null) barLast = shown }
             }
         },
     ) { pad ->
         // The status bar stays clear: lists stop below it instead of scrolling under the clock, where
         // a row can't be tapped (test 2.15.24: Profile's "Body weight kg / lb" under the status bar).
-        val content = PaddingValues(bottom = pad.calculateBottomPadding() + 8.dp)
+        val content = PaddingValues(bottom = pad.calculateBottomPadding() + 28.dp)
         NavHost(nav, startDestination = Tab.TODAY.route, modifier = Modifier.padding(top = pad.calculateTopPadding())
             // Consumed, so screens with their own statusBarsPadding (Add food, builders) don't add it twice.
             .consumeWindowInsets(PaddingValues(top = pad.calculateTopPadding()))) {
