@@ -42,8 +42,6 @@ data class PlateColors(
     val dayUnder: Color,
     /** Text on those pastels. */
     val onDay: Color,
-    /** A day above target on Progress: brown, not red (Boora, Dec 16). */
-    val bigDay: Color = Color(0xFF8A5A3C),
 )
 
 val LightPlate = PlateColors(
@@ -64,7 +62,6 @@ val DarkPlate = PlateColors(
     skyDeep = Color(0xFF4A5794), protein = Color(0xFFFF7AA8), carbs = Color(0xFFFFB067),
     fat = Color(0xFFB9A2FF), water = Color(0xFF8FA8FF), good = Color(0xFF6FD29B), over = Color(0xFFFF8A80),
     dayOn = Color(0xFF9FD8B4), dayOver = Color(0xFFF7BD9E), dayUnder = Color(0xFFB4C0F2), onDay = Color(0xFF2A1A22),
-    bigDay = Color(0xFFD9A27A),
 )
 
 val LocalPlateColors = staticCompositionLocalOf { LightPlate }
