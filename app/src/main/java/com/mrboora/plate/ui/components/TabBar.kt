@@ -123,7 +123,9 @@ fun PlateTabBar(
     val c = Plate.colors
     val dark = c.ground.luminance() < 0.5f
     val idle = lerp(c.ink, c.muted, 0.5f)
-    val onBubble = if (dark) c.onAccent else Color.White
+    // The app's own light pink for the picked tab (Boora, Dec 16); dark mode keeps its pink.
+    val bubble = if (dark) c.accent else c.pink
+    val onBubble = if (dark) c.onAccent else c.ink
     val labelOn = if (dark) c.accent else Color(0xFFA8305B)
     val skip = if (letter == null) mapOf(3 to setOf(3)) else emptyMap()
     androidx.compose.runtime.SideEffect { if (letter == null && picks.now[3] == 3) picks.change(3, setOf(3)) }
@@ -186,11 +188,11 @@ fun PlateTabBar(
                     drawIntoCanvas { canvas ->
                         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                             color = c.ground.toArgb()
-                            setShadowLayer(9.dp.toPx(), 0f, 8.dp.toPx(), c.accent.copy(alpha = if (dark) 0.22f else 0.32f).toArgb())
+                            setShadowLayer(9.dp.toPx(), 0f, 8.dp.toPx(), bubble.copy(alpha = if (dark) 0.22f else 0.4f).toArgb())
                         }
                         canvas.nativeCanvas.drawCircle(cx, cy, r + 5.dp.toPx(), paint)
                     }
-                    drawCircle(c.accent, r, Offset(cx, cy))
+                    drawCircle(bubble, r, Offset(cx, cy))
                 }
                 .padding(top = 12.dp, bottom = 10.dp)
                 .selectableGroup(),
@@ -208,7 +210,7 @@ fun PlateTabBar(
                             val k = TabArt.Colors(
                                 ink = if (still) lerp(idle, c.accent, f) else lerp(idle, onBubble, f),
                                 // What shows through the cut-outs: the bubble when it is under the icon.
-                                behind = if (still) c.card else lerp(c.card, c.accent, rise[i].value),
+                                behind = if (still) c.card else lerp(c.card, bubble, rise[i].value),
                                 card = c.card, white = if (still) Color.White else onBubble, accent = c.accent, still = still,
                             )
                             val set = TabIconData.ALL[i]

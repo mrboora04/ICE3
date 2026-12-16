@@ -36,7 +36,9 @@ internal object TabArt {
     class T(val x: Float, val y: Float, val size: Float) : G
 
     class E(val g: G, val fill: F, val stroke: F, val width: Float, val cls: String, val opacity: Float)
-    class Icon(val name: String, val outline: List<E>, val filled: List<E>)
+    /** Centres an icon optically in its circle at one visual size (board: translate(12 12) scale(s) translate(-cx -cy)). */
+    class Fit(val s: Float, val cx: Float, val cy: Float)
+    class Icon(val name: String, val outline: List<E>, val outlineFit: Fit, val filled: List<E>, val filledFit: Fit)
 
     /** The longest touch (the bowl's three wisps); every touch fits inside it. */
     const val TOUCH_MS = 1540f
@@ -54,9 +56,13 @@ internal object TabArt {
     fun DrawScope.drawIcon(icon: Icon, f: Float, ms: Float, alpha: Float, k: Colors, letter: Char?) {
         val u = size.width / 24f
         withTransform({ scale(u, u, Offset.Zero) }) {
-            layer(icon.outline, (1f - f) * alpha, -3f * f, Float.MAX_VALUE, k, letter)
-            layer(icon.filled, f * alpha, 3f * (1f - f), if (k.still) Float.MAX_VALUE else ms, k, letter)
+            fit(icon.outlineFit) { layer(icon.outline, (1f - f) * alpha, -3f * f, Float.MAX_VALUE, k, letter) }
+            fit(icon.filledFit) { layer(icon.filled, f * alpha, 3f * (1f - f), if (k.still) Float.MAX_VALUE else ms, k, letter) }
         }
+    }
+
+    private fun DrawScope.fit(f: Fit, body: DrawScope.() -> Unit) {
+        withTransform({ translate(12f, 12f); scale(f.s, f.s, Offset.Zero); translate(-f.cx, -f.cy) }, body)
     }
 
     private fun DrawScope.layer(els: List<E>, a: Float, dy: Float, ms: Float, k: Colors, letter: Char?) {
@@ -84,10 +90,11 @@ internal object TabArt {
     private fun color(r: F, k: Colors, badge: Boolean): Color = when (r) {
         F.N -> Color.Transparent
         F.I -> k.ink
-        // Inside the + badge the pink stays pink when there's no bubble (animations off).
-        F.C -> if (badge && k.still) k.accent else k.behind
+        // Holes and the plus show the colour behind the icon (the bubble when picked).
+        F.C -> k.behind
         F.B -> k.behind
-        F.W -> k.white
+        // The + badge's disc: plum on the light-pink bubble, the icon's own colour elsewhere.
+        F.W -> k.ink
     }
 
     private fun bounds(g: G): androidx.compose.ui.geometry.Rect = when (g) {

@@ -162,10 +162,10 @@ class TabBarTest {
                                             drawIcon(icon, 0f, 0f, 1f, com.mrboora.plate.ui.components.TabArt.Colors(c.muted, c.card, c.card, androidx.compose.ui.graphics.Color.White, c.accent, false), 'B')
                                         }
                                     }
-                                    Box(Modifier.padding(top = 6.dp_).size(36.dp_).background(c.accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.padding(top = 6.dp_).size(36.dp_).background(c.pink, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                                         androidx.compose.foundation.Canvas(Modifier.size(24.dp_)) {
                                             with(com.mrboora.plate.ui.components.TabArt) {
-                                                drawIcon(icon, 1f, com.mrboora.plate.ui.components.TabArt.TOUCH_MS, 1f, com.mrboora.plate.ui.components.TabArt.Colors(androidx.compose.ui.graphics.Color.White, c.accent, c.card, androidx.compose.ui.graphics.Color.White, c.accent, false), 'B')
+                                                drawIcon(icon, 1f, com.mrboora.plate.ui.components.TabArt.TOUCH_MS, 1f, com.mrboora.plate.ui.components.TabArt.Colors(c.ink, c.pink, c.card, c.ink, c.accent, false), 'B')
                                             }
                                         }
                                     }
