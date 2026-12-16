@@ -559,8 +559,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val t = today()
         val real = I.realHistory(dao.entriesIn(t - I.HISTORY_DAYS, t))
         I.usualPlates(real, meal, foodOfRow(dao.allSaved().associateBy { it.key }))
-            .sortedWith(compareByDescending<Pair<List<I.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
-            .take(3).map { (parts, _) -> I.Idea(I.nameOf(parts), I.Kind.USUAL, parts, parts, false, "your usual") }
+            .sortedWith(compareByDescending<Pair<List<com.mrboora.plate.data.MealIdeas.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
+            .take(3).map { (parts, _) -> com.mrboora.plate.data.MealIdeas.Idea(I.nameOf(parts), com.mrboora.plate.data.MealIdeas.Kind.USUAL, parts, parts, false, "your usual") }
     }
 
     /** Last night's dinner as it was logged, for "Leftovers from last night?"; empty if nothing was logged. */
