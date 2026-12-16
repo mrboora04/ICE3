@@ -16,7 +16,7 @@ object StatusColors {
 
     fun strong(s: DayStatus, c: PlateColors): Color = when (s) {
         DayStatus.ON_TARGET -> c.good
-        DayStatus.OVER -> c.over
+        DayStatus.OVER -> c.bigDay
         DayStatus.UNDER -> c.water
         DayStatus.NOT_LOGGED -> c.muted
     }
