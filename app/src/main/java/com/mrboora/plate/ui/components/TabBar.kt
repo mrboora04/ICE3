@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
@@ -179,8 +182,14 @@ fun PlateTabBar(
                     // Icon area centre is 12 dp (top padding) + 16 dp; the bubble sits 20 dp above it.
                     val cy = (12f + 16f - 20f).dp.toPx()
                     val r = 28.dp.toPx()
-                    drawCircle(c.accent.copy(alpha = 0.18f), r + 9.dp.toPx(), Offset(cx, cy + 6.dp.toPx()))
-                    drawCircle(c.ground, r + 5.dp.toPx(), Offset(cx, cy))
+                    // A soft pink shadow under the bubble (board: 0 8 18 at 32%), then a thin ring of the page colour.
+                    drawIntoCanvas { canvas ->
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = c.ground.toArgb()
+                            setShadowLayer(9.dp.toPx(), 0f, 8.dp.toPx(), c.accent.copy(alpha = if (dark) 0.22f else 0.32f).toArgb())
+                        }
+                        canvas.nativeCanvas.drawCircle(cx, cy, r + 5.dp.toPx(), paint)
+                    }
                     drawCircle(c.accent, r, Offset(cx, cy))
                 }
                 .padding(top = 12.dp, bottom = 10.dp)

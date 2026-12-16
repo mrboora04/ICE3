@@ -61,6 +61,9 @@ class TabBarTest {
         rule.mainClock.advanceTimeBy(2500)
     }
 
+    /** Lets the bar see a change made from the test thread before the clock moves on. */
+    private fun settle() { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeByFrame() }
+
     private fun save(name: String) {
         rule.mainClock.advanceTimeBy(16)
         val bmp = capture(rule.activity)
@@ -90,6 +93,7 @@ class TabBarTest {
         bar(0)
         for (i in 0..3) {
             pick = i
+            settle()
             rule.mainClock.advanceTimeBy(2500)
             save("tabbar_$i")
         }
@@ -98,9 +102,11 @@ class TabBarTest {
     @Test fun midSlideAndSteam() {
         bar(0)
         pick = 2
+        settle()
         rule.mainClock.advanceTimeBy(250)
         save("tabbar_mid_slide")
         pick = 0
+        settle()
         rule.mainClock.advanceTimeBy(700)
         save("tabbar_steam_mid")
     }
@@ -115,6 +121,7 @@ class TabBarTest {
         bar(0)
         val before = picks.now.toList()
         pick = 2
+        settle()
         rule.mainClock.advanceTimeBy(2500)
         val after = picks.now.toList()
         org.junit.Assert.assertNotEquals(before[0], after[0])
@@ -124,7 +131,7 @@ class TabBarTest {
 
     @Test fun addFoodFollowsTheHabit() {
         bar(1)
-        for (k in 0..4) { addKind = k; rule.mainClock.advanceTimeBy(2500); save("tabbar_add_$k") }
+        for (k in 0..4) { addKind = k; settle(); rule.mainClock.advanceTimeBy(2500); save("tabbar_add_$k") }
     }
 
     @Test @Config(qualifiers = "w411dp-h900dp-xxhdpi") fun allTwentyIcons() {
