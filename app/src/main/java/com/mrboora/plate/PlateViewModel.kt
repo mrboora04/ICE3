@@ -120,6 +120,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
                 kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
                 carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
                 micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
+                kind = com.mrboora.plate.data.AddHabit.kindOf(food),
             )
         )
         rememberFood(food)
@@ -310,6 +311,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
                 kcal = food.kcalFor(w(food, grams)), protein = food.proteinFor(w(food, grams)),
                 carbs = food.carbsFor(w(food, grams)), fat = food.fatFor(w(food, grams)),
                 micros = com.mrboora.plate.data.Micro.encode(com.mrboora.plate.data.Micro.forAmount(food, grams)),
+                kind = com.mrboora.plate.data.AddHabit.kindOf(food, fromPot = food.perItem &&
+                    com.mrboora.plate.data.Leftovers.load(getApplication()).any { it.key == food.key }),
             )
         )
         if (remember) rememberFood(food)
@@ -565,6 +568,12 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             .sortedWith(compareByDescending<Pair<List<com.mrboora.plate.data.MealIdeas.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
             .map { (parts, _) -> com.mrboora.plate.data.MealIdeas.Idea(I.nameOf(parts), com.mrboora.plate.data.MealIdeas.Kind.USUAL, parts, parts, false, "your usual") }
         com.mrboora.plate.data.Favourites.apply(meal, all, com.mrboora.plate.data.Favourites.load(getApplication()))
+    }
+
+    /** The Add food tab's picture for [hour] (index into [com.mrboora.plate.data.AddHabit.ICON]). */
+    suspend fun addIcon(hour: Int): Int = withContext(Dispatchers.Default) {
+        val t = today()
+        com.mrboora.plate.data.AddHabit.iconFor(dao.entriesIn(t - com.mrboora.plate.data.AddHabit.DAYS, t), hour)
     }
 
     /** Saves the person's edit to one favourite (prefs only; the log doesn't change). */

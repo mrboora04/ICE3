@@ -333,6 +333,10 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     var barLast by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     var barPick by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
     val still = com.mrboora.plate.ui.components.reduceMotion()
+    val iconPicks = remember { com.mrboora.plate.ui.components.TabIconPicks() }
+    // Add food's picture follows what you usually add at this time of day (checked each time the bar shows).
+    val hourNow = java.time.LocalTime.now().hour
+    val addKind = androidx.compose.runtime.produceState(0, hourNow, route, entries.size) { value = vm.addIcon(hourNow) }.value
     Scaffold(
         containerColor = Plate.colors.ground,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -347,6 +351,9 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     selected = shown,
                     from = barLast,
                     still = still,
+                    picks = iconPicks,
+                    addKind = addKind,
+                    letter = profile.name.trim().firstOrNull { it.isLetter() },
                     onSelect = { i ->
                         if (i == 1) {
                             barPick = 1

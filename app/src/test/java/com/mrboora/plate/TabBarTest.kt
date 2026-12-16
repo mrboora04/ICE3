@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +45,8 @@ class TabBarTest {
     private var pick by mutableIntStateOf(0)
     private var still by mutableStateOf(false)
     private var dark by mutableStateOf(false)
+    private var addKind by mutableIntStateOf(0)
+    private val picks = com.mrboora.plate.ui.components.TabIconPicks(kotlin.random.Random(16))
 
     private fun bar(start: Int = 0) {
         pick = start
@@ -50,7 +54,7 @@ class TabBarTest {
         rule.setContent {
             PlateTheme(dark = dark) {
                 Box(Modifier.fillMaxSize().background(Plate.colors.ground)) {
-                    PlateTabBar(pick, { pick = it }, Modifier.align(Alignment.BottomCenter), from = start, still = still)
+                    PlateTabBar(pick, { pick = it }, Modifier.align(Alignment.BottomCenter), from = start, still = still, picks = picks, addKind = addKind, letter = 'B')
                 }
             }
         }
@@ -107,9 +111,60 @@ class TabBarTest {
         save("tabbar_dark_0")
     }
 
+    @Test fun iconsChangeOnlyForTheTabsThatMoved() {
+        bar(0)
+        val before = picks.now.toList()
+        pick = 2
+        rule.mainClock.advanceTimeBy(2500)
+        val after = picks.now.toList()
+        org.junit.Assert.assertNotEquals(before[0], after[0])
+        org.junit.Assert.assertNotEquals(before[2], after[2])
+        assertEquals(before[3], after[3])
+    }
+
+    @Test fun addFoodFollowsTheHabit() {
+        bar(1)
+        for (k in 0..4) { addKind = k; rule.mainClock.advanceTimeBy(2500); save("tabbar_add_$k") }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h900dp-xxhdpi") fun allTwentyIcons() {
+        rule.setContent {
+            PlateTheme {
+                val c = Plate.colors
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(c.card).padding(16.dp_)) {
+                    com.mrboora.plate.ui.components.TabIconData.ALL.forEachIndexed { tab, set ->
+                        androidx.compose.material3.Text(com.mrboora.plate.ui.components.TabBar.LABELS[tab])
+                        androidx.compose.foundation.layout.Row(Modifier.padding(vertical = 8.dp_)) {
+                            set.forEach { icon ->
+                                androidx.compose.foundation.layout.Column(Modifier.padding(end = 10.dp_)) {
+                                    androidx.compose.foundation.Canvas(Modifier.size(36.dp_)) {
+                                        with(com.mrboora.plate.ui.components.TabArt) {
+                                            drawIcon(icon, 0f, 0f, 1f, com.mrboora.plate.ui.components.TabArt.Colors(c.muted, c.card, c.card, androidx.compose.ui.graphics.Color.White, c.accent, false), 'B')
+                                        }
+                                    }
+                                    Box(Modifier.padding(top = 6.dp_).size(36.dp_).background(c.accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                                        androidx.compose.foundation.Canvas(Modifier.size(24.dp_)) {
+                                            with(com.mrboora.plate.ui.components.TabArt) {
+                                                drawIcon(icon, 1f, com.mrboora.plate.ui.components.TabArt.TOUCH_MS, 1f, com.mrboora.plate.ui.components.TabArt.Colors(androidx.compose.ui.graphics.Color.White, c.accent, c.card, androidx.compose.ui.graphics.Color.White, c.accent, false), 'B')
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("tabbar_all_icons")
+    }
+
     @Test fun reduceMotion() {
         still = true
         bar(2)
         save("tabbar_still_2")
     }
 }
+
+private val Int.dp_ get() = androidx.compose.ui.unit.Dp(this.toFloat())

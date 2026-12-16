@@ -68,6 +68,8 @@ data class FoodEntry(
      * day had data rather than count missing values as zero.
      */
     @ColumnInfo(defaultValue = "") val micros: String = "",
+    /** What kind of add this was ([AddHabit]: home, out, drink, pot, packaged); blank before 2.16.5. */
+    @ColumnInfo(defaultValue = "") val kind: String = "",
 ) {
     val microsMap: Map<String, Float> get() = Micro.decode(micros)
 

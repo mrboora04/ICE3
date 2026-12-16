@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -63,6 +65,8 @@ object TabBar {
     const val SLIDE_MS = 500
     const val TURN_DELAY_MS = 300
     const val TURN_MS = 250
+    /** The old icon fading into the new one. */
+    const val MIX_MS = 300
     val EASE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 }
 
@@ -76,9 +80,31 @@ fun reduceMotion(): Boolean {
 }
 
 /**
+ * Which of each tab's five icons shows (board "A new icon each time", Boora Dec 16). Today, Progress
+ * and Profile change to a different one at random each time they turn on or off; Add food shows
+ * the kind the person usually adds at this time of day. Kept above the bar so leaving for Add food
+ * and coming back doesn't reshuffle.
+ */
+class TabIconPicks(private val random: kotlin.random.Random = kotlin.random.Random.Default) {
+    val now = androidx.compose.runtime.mutableStateListOf(*Array(4) { if (it == 1) 0 else random.nextInt(5) })
+    val before = androidx.compose.runtime.mutableStateListOf(*Array(4) { now[it] })
+
+    /** A different icon for [tab] than the one it shows now, skipping any in [skip]. */
+    fun change(tab: Int, skip: Set<Int> = emptySet()) {
+        if (tab == 1) return
+        val choices = (0 until 5).filter { it != now[tab] && it !in skip }
+        if (choices.isEmpty()) return
+        before[tab] = now[tab]
+        now[tab] = choices[random.nextInt(choices.size)]
+    }
+}
+
+/**
  * @param selected the tab shown now (0 Today, 1 Add food, 2 Progress, 3 Profile).
  * @param from where the bubble was when the bar was last on screen, so coming back from Add food
  *   slides it home instead of jumping.
+ * @param addKind which Add food icon fits now (0 home cooking, 1 eating out, 2 drinks, 3 big pots, 4 packaged).
+ * @param letter the first letter of the person's name, for Profile's "Your first letter"; null leaves that one out.
  */
 @Composable
 fun PlateTabBar(
@@ -87,33 +113,51 @@ fun PlateTabBar(
     modifier: Modifier = Modifier,
     from: Int = selected,
     still: Boolean = reduceMotion(),
+    picks: TabIconPicks = remember { TabIconPicks() },
+    addKind: Int = 0,
+    letter: Char? = null,
 ) {
     val c = Plate.colors
     val dark = c.ground.luminance() < 0.5f
     val idle = lerp(c.ink, c.muted, 0.5f)
     val onBubble = if (dark) c.onAccent else Color.White
     val labelOn = if (dark) c.accent else Color(0xFFA8305B)
+    val skip = if (letter == null) mapOf(3 to setOf(3)) else emptyMap()
+    androidx.compose.runtime.SideEffect { if (letter == null && picks.now[3] == 3) picks.change(3, setOf(3)) }
+    val add = addKind.coerceIn(0, 4)
     val pos = remember { Animatable(from.toFloat()) }
-    // Per tab: rise (0 rest → 1 raised into the bubble), on (outline → filled), touch (its own motion).
+    // Per tab: rise (0 rest → 1 raised into the bubble), on (outline → filled), touch (its own motion,
+    // in ms), mix (the old icon fading into the new one).
     val rise = remember { List(4) { Animatable(if (it == from && !still) 1f else 0f) } }
     val on = remember { List(4) { Animatable(if (it == from) 1f else 0f) } }
-    val touch = remember { List(4) { Animatable(if (it == from) 1f else 0f) } }
+    val touch = remember { List(4) { Animatable(if (it == from) TabArt.TOUCH_MS else 0f) } }
+    val mix = remember { List(4) { Animatable(1f) } }
+    var shownBefore by remember { androidx.compose.runtime.mutableIntStateOf(from) }
     LaunchedEffect(selected, still) {
+        val left = shownBefore
+        shownBefore = selected
+        // Only the tab you tapped and the one that turned off change their picture.
+        if (left != selected) {
+            for (t in setOf(left, selected)) { picks.change(t, skip[t].orEmpty()); mix[t].snapTo(if (still) 1f else 0f) }
+        }
         if (still) {
             pos.snapTo(selected.toFloat())
             for (i in 0..3) {
-                rise[i].snapTo(0f); on[i].snapTo(if (i == selected) 1f else 0f); touch[i].snapTo(if (i == selected) 1f else 0f)
+                rise[i].snapTo(0f); on[i].snapTo(if (i == selected) 1f else 0f)
+                touch[i].snapTo(if (i == selected) TabArt.TOUCH_MS else 0f)
             }
             return@LaunchedEffect
         }
         launch { pos.animateTo(selected.toFloat(), tween(TabBar.SLIDE_MS, easing = TabBar.EASE)) }
         for (i in 0..3) {
+            if (mix[i].value < 1f) launch { mix[i].animateTo(1f, tween(TabBar.MIX_MS)) }
             if (i == selected) {
                 launch { rise[i].animateTo(1f, tween(TabBar.SLIDE_MS, easing = TabBar.EASE)) }
-                if (on[i].value < 1f) {
+                if (on[i].value < 1f || left != selected) {
                     touch[i].snapTo(0f)
                     launch { on[i].animateTo(1f, tween(TabBar.TURN_MS, delayMillis = TabBar.TURN_DELAY_MS)) }
-                    launch { touch[i].animateTo(1f, tween(touchMs(i), easing = LinearEasing)) }
+                    // The touch plays once the new icon has faded in.
+                    launch { touch[i].animateTo(TabArt.TOUCH_MS, tween(TabArt.TOUCH_MS.toInt(), delayMillis = TabBar.MIX_MS, easing = LinearEasing)) }
                 }
             } else {
                 launch { rise[i].animateTo(0f, tween(TabBar.SLIDE_MS, easing = TabBar.EASE)) }
@@ -152,10 +196,18 @@ fun PlateTabBar(
                     Box(Modifier.size(width = 56.dp, height = 32.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.size(24.dp).offset(y = (-20f * rise[i].value).dp)) {
                             val f = on[i].value
-                            val tint = if (still) lerp(idle, c.accent, f) else lerp(idle, onBubble, f)
-                            // What shows through the plate's cut-outs: the bubble when it is under the icon.
-                            val behind = if (still) c.card else lerp(c.card, c.accent, rise[i].value)
-                            drawTab(i, f, if (still) 1f else touch[i].value, tint, behind, c.accent, onBubble, still)
+                            val k = TabArt.Colors(
+                                ink = if (still) lerp(idle, c.accent, f) else lerp(idle, onBubble, f),
+                                // What shows through the cut-outs: the bubble when it is under the icon.
+                                behind = if (still) c.card else lerp(c.card, c.accent, rise[i].value),
+                                card = c.card, white = if (still) Color.White else onBubble, accent = c.accent, still = still,
+                            )
+                            val set = TabIconData.ALL[i]
+                            val m = mix[i].value
+                            with(TabArt) {
+                                if (m < 1f && i != 1) drawIcon(set[picks.before[i]], f, touch[i].value, 1f - m, k, letter)
+                                drawIcon(set[if (i == 1) add else picks.now[i]], f, touch[i].value, if (i == 1) 1f else m, k, letter)
+                            }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -169,107 +221,4 @@ fun PlateTabBar(
             }
         }
     }
-}
-
-private fun touchMs(i: Int) = when (i) { 0 -> 1540; 1 -> 430; 2 -> 800; else -> 300 }
-
-// Icon paths, 24-unit grid, from the Tab icons board.
-private val BOWL = PathParser().parsePathString("M3 11h18c0 5-4 8.5-9 8.5S3 16 3 11z").toPath()
-private val BOWL_FOOT = PathParser().parsePathString("M9 21.5h6").toPath()
-private val WISPS = listOf(
-    "M8 8.5c-1-1.3 1-2.2 0-3.6", "M12 8.5c-1-1.5 1-2.6 0-4.2", "M16 8.5c-1-1.3 1-2.2 0-3.6",
-).map { PathParser().parsePathString(it).toPath() }
-private val SHOULDERS = PathParser().parsePathString("M4 21c0-4 4-6 8-6s8 2 8 6").toPath()
-private val SHOULDERS_FILLED = PathParser().parsePathString("M4 21c0-4 4-6 8-6s8 2 8 6z").toPath()
-
-/**
- * Draws tab [i] in a 24-unit box. [f] crossfades outline (0) to filled (1) with the board's 3 dp
- * lift; [t] runs that tab's own touch once (0 → 1).
- */
-internal fun DrawScope.drawTab(i: Int, f: Float, t: Float, tint: Color, behind: Color, accent: Color, onBubble: Color, still: Boolean) {
-    val u = size.width / 24f
-    fun layer(alpha: Float, dy: Float, body: DrawScope.() -> Unit) {
-        if (alpha <= 0.01f) return
-        withTransform({ translate(0f, dy * u); scale(u, u, Offset.Zero) }) {
-            // Paths are in grid units; strokes are scaled with the canvas.
-            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(-4f, -4f, 28f, 28f), androidx.compose.ui.graphics.Paint().apply { this.alpha = alpha })
-            body()
-            drawContext.canvas.restore()
-        }
-    }
-    fun s(w: Float) = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val out = 1f - f
-    when (i) {
-        0 -> {
-            layer(out, -3f * f) { drawPath(BOWL, tint, style = s(2f)); drawPath(BOWL_FOOT, tint, style = s(2f)) }
-            layer(f, 3f * out) {
-                if (!still) WISPS.forEachIndexed { k, w -> drawWisp(w, ((t * 1540f - k * 220f) / 1100f).coerceIn(0f, 1f), tint) }
-                drawPath(BOWL, tint); drawPath(BOWL, tint, style = s(2f)); drawPath(BOWL_FOOT, tint, style = s(2f))
-            }
-        }
-        1 -> {
-            layer(out, -3f * f) {
-                drawCircle(tint, 8.5f, Offset(11f, 13f), style = s(2f))
-                drawCircle(tint, 4.5f, Offset(11f, 13f), style = s(1.5f))
-                drawCircle(behind, 3.6f, Offset(19.5f, 4.5f))
-                drawCircle(tint, 3.6f, Offset(19.5f, 4.5f), style = s(1.6f))
-                drawLine(tint, Offset(19.5f, 3f), Offset(19.5f, 6f), 1.6f, StrokeCap.Round)
-                drawLine(tint, Offset(18f, 4.5f), Offset(21f, 4.5f), 1.6f, StrokeCap.Round)
-            }
-            layer(f, 3f * out) {
-                drawCircle(tint, 8.5f, Offset(11f, 13f))
-                drawCircle(behind, 4.5f, Offset(11f, 13f), style = s(1.5f))
-                val b = if (still) 1f else ((t * 430f - 80f) / 350f).coerceIn(0f, 1f)
-                val e = TabBar.EASE.transform(b)
-                if (b > 0f) translate(-3f * (1f - e), 3f * (1f - e)) {
-                    val badgeFill = if (still) Color.White else onBubble
-                    val badgeInk = if (still) accent else behind
-                    drawCircle(badgeFill.copy(alpha = b), 3.9f, Offset(19.5f, 4.5f))
-                    drawCircle(badgeInk.copy(alpha = b), 3.9f, Offset(19.5f, 4.5f), style = s(1.6f))
-                    drawLine(badgeInk.copy(alpha = b), Offset(19.5f, 2.8f), Offset(19.5f, 6.2f), 1.8f, StrokeCap.Round)
-                    drawLine(badgeInk.copy(alpha = b), Offset(17.8f, 4.5f), Offset(21.2f, 4.5f), 1.8f, StrokeCap.Round)
-                }
-            }
-        }
-        2 -> {
-            layer(out, -3f * f) {
-                drawCircle(tint, 8.5f, Offset(12f, 12f), style = s(2f))
-                drawCircle(tint, 2f, Offset(12f, 12f))
-            }
-            layer(f, 3f * out) {
-                drawCircle(tint.copy(alpha = tint.alpha * 0.35f), 8.5f, Offset(12f, 12f), style = s(3f))
-                val sweep = 270f * CubicBezierEasing(0.3f, 0.7f, 0.3f, 1f).transform(t)
-                drawArc(tint, -90f, sweep, false, Offset(3.5f, 3.5f), Size(17f, 17f), style = s(3f))
-                drawCircle(tint, 2.4f, Offset(12f, 12f))
-            }
-        }
-        else -> {
-            layer(out, -3f * f) {
-                drawCircle(tint, 4f, Offset(12f, 8f), style = s(2f))
-                drawPath(SHOULDERS, tint, style = s(2f))
-            }
-            layer(f, 3f * out) {
-                drawCircle(tint, 4.5f, Offset(12f, 8f))
-                drawPath(SHOULDERS_FILLED, tint)
-            }
-        }
-    }
-}
-
-/** One wisp of steam at progress [p]: draws itself in, sways a little, then rests at 40%. */
-private fun DrawScope.drawWisp(path: Path, p: Float, tint: Color) {
-    if (p <= 0f) return
-    val alpha = when {
-        p < 0.35f -> 0.95f * p / 0.35f
-        else -> 0.95f - (0.95f - 0.4f) * (p - 0.35f) / 0.65f
-    }
-    val sway = when {
-        p < 0.6f -> 0.6f * p / 0.6f
-        p < 0.8f -> 0.6f - 1.0f * (p - 0.6f) / 0.2f
-        else -> -0.4f + 0.4f * (p - 0.8f) / 0.2f
-    }
-    val m = PathMeasure().apply { setPath(path, false) }
-    val part = Path()
-    m.getSegment(0f, m.length * p, part, true)
-    translate(sway, 0f) { drawPath(part, tint.copy(alpha = tint.alpha * alpha), style = Stroke(1.5f, cap = StrokeCap.Round)) }
 }
