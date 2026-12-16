@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +59,9 @@ class IdeaHooks(
     val onClearLeftover: (FoodItem) -> Unit = {},
     val favourites: suspend (Meal) -> List<MealIdeas.Idea> = { emptyList() },
     val lastNight: suspend () -> List<MealIdeas.Part> = { emptyList() },
+    /** All usual plates for a meal with the person's edits (board FavMore). */
+    val favouriteListing: suspend (Meal) -> com.mrboora.plate.data.Favourites.Listing? = { null },
+    val saveFavourite: (String, com.mrboora.plate.data.Favourites.Edit) -> Unit = { _, _ -> },
 )
 
 val LocalIdeas = compositionLocalOf<IdeaHooks?> { null }
@@ -185,7 +190,9 @@ fun RepeatSection(meal: Meal, onMore: () -> Unit, onDone: (name: String, since: 
     val hooks = LocalIdeas.current ?: return
     if (!com.mrboora.plate.data.Premium.on.value) return
     val c = Plate.colors
-    val favs = produceState<List<MealIdeas.Idea>>(emptyList(), meal) { value = hooks.favourites(meal) }.value
+    var version by remember { mutableStateOf(0) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    val favs = produceState<List<MealIdeas.Idea>>(emptyList(), meal, version) { value = hooks.favourites(meal) }.value
     val night = produceState<List<MealIdeas.Part>>(emptyList()) { value = hooks.lastNight() }.value
     var some by remember { mutableStateOf<MealIdeas.Idea?>(null) }
     fun add(idea: MealIdeas.Idea, parts: List<MealIdeas.Part>) {
@@ -200,7 +207,7 @@ fun RepeatSection(meal: Meal, onMore: () -> Unit, onDone: (name: String, since: 
                 favs.forEach { f ->
                     Fav(MealIdeas.line(f.usual).replaceFirstChar { it.uppercase() }) { add(f, f.usual) }
                 }
-                Fav("More", plus = true, onClick = onMore)
+                Fav("More", plus = true, onClick = { more = true })
             }
             Text("One tap, your usual size.", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp))
         }
@@ -228,6 +235,134 @@ fun RepeatSection(meal: Meal, onMore: () -> Unit, onDone: (name: String, since: 
         }
     }
     some?.let { idea -> IdeaSheet(idea, onDismiss = { some = null }) { parts -> some = null; add(idea, parts) } }
+    if (more) FavSheet(
+        meal, hooks, version,
+        onSaved = { version++ },
+        onDismiss = { more = false },
+        onAdd = { idea -> more = false; add(idea, idea.usual) },
+    )
+}
+
+private fun plural(meal: Meal) = when (meal) {
+    Meal.BREAKFAST -> "breakfasts"; Meal.LUNCH -> "lunches"; Meal.DINNER -> "dinners"; Meal.SNACK -> "snacks"
+}
+
+/**
+ * "+ More" under Your favourites (board FavMore, Boora's OK Dec 16): every usual plate for this
+ * meal with Edit and Add, then an edit page for name, usual size, top 3 and hide. Edits live in
+ * prefs ([com.mrboora.plate.data.Favourites]); the log never changes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FavSheet(meal: Meal, hooks: IdeaHooks, version: Int, onSaved: () -> Unit, onDismiss: () -> Unit, onAdd: (MealIdeas.Idea) -> Unit) {
+    val c = Plate.colors
+    val F = com.mrboora.plate.data.Favourites
+    val listing = produceState<com.mrboora.plate.data.Favourites.Listing?>(null, meal, version) { value = hooks.favouriteListing(meal) }.value
+    var editing by remember { mutableStateOf<MealIdeas.Idea?>(null) }
+    var showHidden by remember { mutableStateOf(false) }
+    val title = "Your usual ${plural(meal)}"
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(
+            Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+        ) {
+            val e = editing
+            if (listing == null) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            } else if (e == null) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("From what you've logged. Edit one to change its size or name.", style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                listing.shown.forEach { idea ->
+                    FavRow(idea, F.keyOf(meal, idea) in listing.pinned, onEdit = { editing = idea }, onAdd = { onAdd(idea) })
+                }
+                if (listing.hidden.isNotEmpty()) {
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${listing.hidden.size} hidden · ", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        TextButton({ showHidden = !showHidden }) { Text(if (showHidden) "Hide list" else "Show") }
+                    }
+                    if (showHidden) listing.hidden.forEach { idea ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(idea.name, style = MaterialTheme.typography.titleMedium)
+                                Text(MealIdeas.line(idea.usual), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                            }
+                            androidx.compose.material3.OutlinedButton({
+                                val key = F.keyOf(meal, idea)
+                                val orig = listing.original[key] ?: idea
+                                hooks.saveFavourite(key, F.editFor(orig, idea.name, idea.usual.map { it.amount }, pinned = false, hidden = false))
+                                onSaved()
+                            }, Modifier.heightIn(min = 48.dp)) { Text("Show again") }
+                        }
+                    }
+                }
+            } else {
+                val key = F.keyOf(meal, e)
+                val orig = listing.original[key] ?: e
+                var name by rememberSaveable(key) { mutableStateOf(e.name) }
+                val amounts = remember(key) { mutableStateListOf(*e.usual.map { it.amount }.toTypedArray()) }
+                var pinned by rememberSaveable(key) { mutableStateOf(key in listing.pinned) }
+                val parts = e.usual.mapIndexed { i, p -> p.copy(amount = amounts[i]) }
+                TextButton({ editing = null }, Modifier.heightIn(min = 48.dp)) { Text("‹ $title") }
+                Text("Edit ${e.name}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Name", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 16.dp))
+                androidx.compose.material3.OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+                Text("Your usual size", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 16.dp))
+                parts.forEachIndexed { i, p ->
+                    val step = MealIdeas.step(p.food, orig.usual.getOrNull(i)?.amount ?: p.amount)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(MealIdeas.shortName(p.food.name).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                            Text(MealIdeas.amount(p), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        }
+                        FilledTonalIconButton({ amounts[i] = (amounts[i] - step).coerceAtLeast(step) }, Modifier.size(48.dp)) { Text("−", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Less" }) }
+                        Spacer(Modifier.width(10.dp))
+                        FilledTonalIconButton({ amounts[i] = amounts[i] + step }, Modifier.size(48.dp)) { Text("+", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "More" }) }
+                    }
+                }
+                Text("Adds up to ≈ ${parts.sumOf { it.kcal.toDouble() }.roundToInt()} kcal", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Keep in your top 3", style = MaterialTheme.typography.titleMedium)
+                        Text("Always shows first at ${meal.label.lowercase()}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    }
+                    androidx.compose.material3.Switch(pinned, { pinned = it })
+                }
+                Button({
+                    hooks.saveFavourite(key, F.editFor(orig, name, amounts.toList(), pinned))
+                    onSaved(); editing = null
+                }, Modifier.fillMaxWidth().padding(top = 18.dp).height(54.dp)) { Text("Save") }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({
+                        hooks.saveFavourite(key, F.editFor(orig, name, amounts.toList(), pinned = false, hidden = true))
+                        onSaved(); editing = null
+                    }, Modifier.heightIn(min = 48.dp)) { Text("Hide from favourites") }
+                    Spacer(Modifier.weight(1f))
+                    Text("Your log doesn't change.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavRow(idea: MealIdeas.Idea, pinned: Boolean, onEdit: () -> Unit, onAdd: () -> Unit) {
+    val c = Plate.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(idea.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+                if (pinned) Text(
+                    "Top 3", style = MaterialTheme.typography.labelSmall, color = c.accent,
+                    modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp)).background(c.track).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            Text("${MealIdeas.line(idea.usual)} · ≈ ${idea.kcal(idea.usual).roundToInt()} kcal", style = MaterialTheme.typography.bodySmall, color = c.muted)
+        }
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.OutlinedButton(onEdit, Modifier.heightIn(min = 48.dp)) { Text("Edit") }
+        Spacer(Modifier.width(8.dp))
+        Button(onAdd, Modifier.heightIn(min = 48.dp)) { Text("Add") }
+    }
 }
 
 @Composable

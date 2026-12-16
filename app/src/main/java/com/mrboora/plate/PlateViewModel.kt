@@ -554,13 +554,24 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "Your favourites" (Repeat board, premium): your three most usual plates for [meal], at your usual size. */
-    suspend fun favourites(meal: Meal): List<com.mrboora.plate.data.MealIdeas.Idea> = withContext(Dispatchers.Default) {
+    suspend fun favourites(meal: Meal): List<com.mrboora.plate.data.MealIdeas.Idea> = favouriteListing(meal).shown.take(3)
+
+    /** Every usual plate for [meal] with the person's edits, for the "More" sheet (board FavMore). */
+    suspend fun favouriteListing(meal: Meal): com.mrboora.plate.data.Favourites.Listing = withContext(Dispatchers.Default) {
         val I = com.mrboora.plate.data.MealIdeas
         val t = today()
         val real = I.realHistory(dao.entriesIn(t - I.HISTORY_DAYS, t))
-        I.usualPlates(real, meal, foodOfRow(dao.allSaved().associateBy { it.key }))
+        val all = I.usualPlates(real, meal, foodOfRow(dao.allSaved().associateBy { it.key }))
             .sortedWith(compareByDescending<Pair<List<com.mrboora.plate.data.MealIdeas.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
-            .take(3).map { (parts, _) -> com.mrboora.plate.data.MealIdeas.Idea(I.nameOf(parts), com.mrboora.plate.data.MealIdeas.Kind.USUAL, parts, parts, false, "your usual") }
+            .map { (parts, _) -> com.mrboora.plate.data.MealIdeas.Idea(I.nameOf(parts), com.mrboora.plate.data.MealIdeas.Kind.USUAL, parts, parts, false, "your usual") }
+        com.mrboora.plate.data.Favourites.apply(meal, all, com.mrboora.plate.data.Favourites.load(getApplication()))
+    }
+
+    /** Saves the person's edit to one favourite (prefs only; the log doesn't change). */
+    fun saveFavourite(key: String, edit: com.mrboora.plate.data.Favourites.Edit) {
+        val F = com.mrboora.plate.data.Favourites
+        val app = getApplication<android.app.Application>()
+        F.save(app, F.load(app) + (key to edit))
     }
 
     /** Last night's dinner as it was logged, for "Leftovers from last night?"; empty if nothing was logged. */
