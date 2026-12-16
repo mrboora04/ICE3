@@ -16,12 +16,11 @@ object StatusColors {
 
     fun strong(s: DayStatus, c: PlateColors): Color = when (s) {
         DayStatus.ON_TARGET -> c.good
-        // A bigger or lighter day is neither good nor bad (ProgressCalm board, Dec 15): neutral, never red.
-        DayStatus.OVER -> c.muted
-        DayStatus.UNDER -> c.muted
+        DayStatus.OVER -> c.over
+        DayStatus.UNDER -> c.water
         DayStatus.NOT_LOGGED -> c.muted
     }
 
     fun soft(s: DayStatus, c: PlateColors): Color =
-        if (s != DayStatus.ON_TARGET) c.card else lerp(c.card, strong(s, c), WASH)
+        if (s == DayStatus.NOT_LOGGED) c.card else lerp(c.card, strong(s, c), WASH)
 }
