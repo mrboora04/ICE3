@@ -16,7 +16,7 @@ work = "2.10.0"
 orgJson = "20240303"
 robolectric = "4.14.1"
 androidxTestCore = "1.6.1"
-healthConnect = "1.1.0"
+healthConnect = "1.1.0-alpha11"
 
 [libraries]
 androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
