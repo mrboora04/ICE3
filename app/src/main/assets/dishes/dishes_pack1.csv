@@ -1,0 +1,18 @@
+dish_id,dish,region,servings,servings_is_guess,pot_kcal,pot_protein_g,pot_carbs_g,pot_fat_g,raw_ingredients_g,kcal_per_serving,not_counted_small,source
+91,Moroccan harira,Morocco,4,yes,1344,90,141,48,776,336,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+103,Tandoori chicken,India,4,yes,1680,128,20,118,996,420,chaat_masala garam_masala,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+99,Green chicken hara masala,India,4,yes,1305,118,19,84,738,326,garam_masala,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+100,Aloo paratha,India,4,yes,1006,35,200,7,610,252,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+75,Dosa with chutney and aloo masala,South India,4,yes,1329,40,165,64,1016,332,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+73,Spicy tomato upma with ghee,South India,4,yes,1421,37,201,53,693,355,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+45,Khichdi with qeema khatta,Hyderabad,4,yes,1124,26,187,30,319,281,shah_zeera,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+70,Lamb kadhai,India,4,yes,1366,109,33,41,1147,342,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+50,Kosha mangsho,West Bengal,4,yes,1648,169,53,83,1336,412,red_chilli_paste,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+32,Tamate ka kut,Hyderabad,4,yes,920,45,81,53,997,230,curry_leaves,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+22,Mirchiyon ka salan,Hyderabad,4,yes,2183,31,93,200,467,546,curry_leaves nigella_seeds,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+18,Bagare baigan,Hyderabad,4,yes,2114,32,116,182,935,528,curry_leaves nigella_seeds,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+36,Hyderabadi chicken dum biryani,Hyderabad,4,yes,2894,180,443,37,1650,724,garam_masala,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+10,Hyderabadi mutton haleem,Hyderabad,4,yes,2445,115,161,152,1021,611,garam_masala shah_zeera,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+15,Kimchi jjigae,Korea,4,yes,1032,75,30,69,1116,258,gochugaru_flakes gochujang,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+9,Köfteli çorba,Turkey,4,yes,1641,87,61,117,741,410,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF
+23,Spicy penne pasta,,4,yes,1411,28,148,81,436,353,,Boora reel collection (Notion: Plate — Dish Data); numbers from Health Canada CNF

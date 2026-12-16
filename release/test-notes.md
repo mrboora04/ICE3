@@ -1,5 +1,5 @@
 # Notes for the next test build (shown in the Update card on test builds)
 
-- Homemade dishes: "How much did you have?" (last time, your bowl, fits your day)
-- My bowl: name your katori once, it shows on dal, sabji, rice and curd
-- Beer before root beer, and safer in-app updates
+- Not sure what to make? Ideas from what you cook, leftovers first, sized to your day
+- Adding stays on the list with Undo; your favourites in one tap; beer by brand with can sizes
+- Calm Progress days, a clearer date row, and a label form for barcodes Plate doesn't know

@@ -5,6 +5,24 @@ import kotlin.math.min
 
 /** Offline "Did you mean…?" for food and restaurant searches. */
 object Spelling {
+    /**
+     * Words spelled more than one way (assets/spelling_twins.txt): "daal" also searches "dal".
+     * Each variant of [query], the query itself first, at most [max].
+     */
+    fun twins(query: String, groups: List<List<String>>, max: Int = 4): List<String> {
+        val q = query.lowercase().trim()
+        val out = linkedSetOf(q)
+        for (g in groups) {
+            val hit = g.firstOrNull { Regex("""(?<![a-z])${Regex.escape(it)}(?![a-z])""").containsMatchIn(q) } ?: continue
+            for (other in g) if (other != hit) out += q.replace(Regex("""(?<![a-z])${Regex.escape(hit)}(?![a-z])"""), other)
+        }
+        return out.take(max)
+    }
+
+    fun parseTwins(lines: List<String>): List<List<String>> =
+        lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            .map { l -> l.split('|').map { it.trim().lowercase() }.filter { it.isNotEmpty() } }.filter { it.size > 1 }
+
     private val split = Regex("[^a-z0-9]+")
 
     /** Lowercase words of 3+ letters, apostrophes dropped ("Osmow's" -> "osmows"). */

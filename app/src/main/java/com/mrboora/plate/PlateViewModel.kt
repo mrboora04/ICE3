@@ -313,6 +313,13 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             )
         )
         if (remember) rememberFood(food)
+        // Eating from a pot leaves fewer leftovers (per-portion foods only).
+        if (food.perItem) {
+            val L = com.mrboora.plate.data.Leftovers
+            val app = getApplication<android.app.Application>()
+            val pots = L.load(app)
+            if (pots.any { it.key == food.key }) L.save(app, L.used(pots, food, grams))
+        }
     }
 
     /** Dishes and their parts for "Change it" (assets/dish_parts.txt). */
@@ -329,6 +336,12 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun restoreEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0)) }
+
+    /** Undo right after adding: takes back everything added since [since] (an idea adds a few rows at once). */
+    fun undoAddsSince(since: Long) = viewModelScope.launch { dao.deleteSince(_day.value, since) }
+
+    /** "Add another": the same food and amount, logged now. */
+    fun duplicateEntry(entry: FoodEntry) = viewModelScope.launch { dao.addEntry(entry.copy(id = 0, createdAt = System.currentTimeMillis())) }
 
     /** Move a logged food to another meal ("Change a food you logged", Dec 10). */
     fun moveEntry(entry: FoodEntry, meal: Meal) = viewModelScope.launch { dao.updateEntry(entry.copy(meal = meal)) }
@@ -352,6 +365,12 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun createFood(food: FoodItem) = viewModelScope.launch {
         dao.saveFood(food.toSaved(custom = true))
+    }
+
+    /** A food copied from a label, saved with its barcode so the next scan finds it. */
+    fun createFromLabel(food: FoodItem, barcode: String) = viewModelScope.launch {
+        dao.saveFood(food.toSaved(custom = true))
+        com.mrboora.plate.data.Barcodes.remember(getApplication(), barcode, food.key)
     }
 
     // ---- Make-it-yourself (shake builder) ----
@@ -432,9 +451,30 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteWeight(entry: WeightEntry) = viewModelScope.launch { dao.deleteWeight(entry) }
 
+    /** Spelling twins from assets (dal/daal, sabji/sabzi, roti/chapati). */
+    private val twinGroups by lazy {
+        runCatching { com.mrboora.plate.data.Spelling.parseTwins(getApplication<android.app.Application>().assets.open("spelling_twins.txt").bufferedReader().readLines()) }.getOrDefault(emptyList())
+    }
+
+    /** Premium: Canadian beers by brand and alias (assets/beer_canada.csv). */
+    private val beers by lazy { com.mrboora.plate.data.BeerList(getApplication()) }
+
     suspend fun searchLocal(query: String): List<FoodItem> {
         val q = com.mrboora.plate.data.Numbers.ascii(query).trim()
         if (q.isEmpty()) return emptyList()
+        val variants = com.mrboora.plate.data.Spelling.twins(q, twinGroups)
+        val seen = HashSet<String>()
+        val found = variants.flatMap { searchOne(it) }.filter { seen.add(it.key) }
+        if (!com.mrboora.plate.data.Premium.on.value) return found
+        // Brands first (Busch Ice, Keith's), Health Canada's plain beer after them (BrandSearch board).
+        val brands = withContext(Dispatchers.Default) { beers.search(q) }.filter { seen.add(it.key) }
+        if (brands.isEmpty()) return found
+        val all = brands + found
+        val generic = all.filter { it.origin == com.mrboora.plate.data.Sources.HEALTH_CANADA && "beer" in it.name.lowercase() && "root" !in it.name.lowercase() }.toSet()
+        return all.filter { it !in generic } + generic
+    }
+
+    private suspend fun searchOne(q: String): List<FoodItem> {
         val saved = withContext(Dispatchers.Default) { dao.searchSaved(q).map(::current) }
         val keys = saved.map { it.key }.toMutableSet()
         val everyday = FoodCatalog.search(q).filter { keys.add(it.key) }
@@ -471,6 +511,86 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Plate's home dishes (dish pack 1, premium), one portion each. */
+    private val dishPack by lazy { com.mrboora.plate.data.DishPack(getApplication()) }
+
+    /**
+     * "Not sure what to make?" for [meal] (premium, Dec 15): leftovers, your usual plates, then
+     * home dishes, sized to what's left of today. Worked out from the diary on the phone.
+     */
+    suspend fun mealIdeas(meal: Meal): List<com.mrboora.plate.data.MealIdeas.Idea> = withContext(Dispatchers.Default) {
+        val I = com.mrboora.plate.data.MealIdeas
+        val H = com.mrboora.plate.data.HomemadeAmount
+        val t = today()
+        val now = System.currentTimeMillis()
+        val history = dao.entriesIn(t - I.HISTORY_DAYS, t)
+        val food = foodOfRow(dao.allSaved().associateBy { it.key })
+        val prof = dao.profile().first()
+        var budget: Float? = null
+        var proteinLow = false
+        if (prof != null) {
+            val kg = currentWeight.value ?: prof.weightKg
+            val targets = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value)
+            val todays = history.filter { it.day == t }
+            val logged = todays.sumOf { it.kcal.toDouble() }.toFloat()
+            val shares = H.shares(history, t, com.mrboora.plate.data.Forecast.halfLoggedBelow(prof, kg))
+            budget = I.budget(targets.kcal, logged, meal, shares)
+            // Low on protein: less of the day's protein than of its calories so far.
+            val p = todays.sumOf { it.protein.toDouble() }.toFloat()
+            proteinLow = targets.proteinG > 0 && targets.kcal > 0 && p / targets.proteinG < logged / targets.kcal - 0.1f
+        }
+        val pots = com.mrboora.plate.data.Leftovers.active(com.mrboora.plate.data.Leftovers.load(getApplication()), now)
+        I.rank(
+            meal, history, com.mrboora.plate.data.Leftovers.asIdeaPots(pots),
+            dishPack.all().map { it.portion() }, food, budget, proteinLow, now,
+        )
+    }
+
+    /** A diary row's food: the saved food if there is one, else the row itself (per unit eaten). */
+    private fun foodOfRow(saved: Map<String, com.mrboora.plate.data.SavedFood>): (FoodEntry) -> FoodItem? = { e ->
+        saved[e.name.trim().lowercase() + "|" + e.brand.trim().lowercase()]?.let(::current)
+            ?: if (e.grams <= 0f) null else if (e.unit == "item") FoodItem(e.name, e.brand, e.kcal / e.grams, e.protein / e.grams, e.carbs / e.grams, e.fat / e.grams, 1f, perItem = true)
+            else FoodItem(e.name, e.brand, e.kcal / e.grams * 100f, e.protein / e.grams * 100f, e.carbs / e.grams * 100f, e.fat / e.grams * 100f, e.grams)
+    }
+
+    /** "Your favourites" (Repeat board, premium): your three most usual plates for [meal], at your usual size. */
+    suspend fun favourites(meal: Meal): List<com.mrboora.plate.data.MealIdeas.Idea> = withContext(Dispatchers.Default) {
+        val I = com.mrboora.plate.data.MealIdeas
+        val t = today()
+        val real = I.realHistory(dao.entriesIn(t - I.HISTORY_DAYS, t))
+        I.usualPlates(real, meal, foodOfRow(dao.allSaved().associateBy { it.key }))
+            .sortedWith(compareByDescending<Pair<List<com.mrboora.plate.data.MealIdeas.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
+            .take(3).map { (parts, _) -> com.mrboora.plate.data.MealIdeas.Idea(I.nameOf(parts), com.mrboora.plate.data.MealIdeas.Kind.USUAL, parts, parts, false, "your usual") }
+    }
+
+    /** Last night's dinner as it was logged, for "Leftovers from last night?"; empty if nothing was logged. */
+    suspend fun lastNight(): List<com.mrboora.plate.data.MealIdeas.Part> = withContext(Dispatchers.Default) {
+        val t = today()
+        val food = foodOfRow(dao.allSaved().associateBy { it.key })
+        val rows = dao.entriesIn(t - 1, t - 1).filter { it.meal == Meal.DINNER && it.unit != com.mrboora.plate.data.MissedDays.UNIT && it.grams > 0f }
+        rows.mapNotNull { e -> food(e)?.let { com.mrboora.plate.data.MealIdeas.Part(it, e.grams) } }
+    }
+
+    /** "Clear leftovers": the pot is gone at once. */
+    fun clearLeftover(food: FoodItem) {
+        val L = com.mrboora.plate.data.Leftovers
+        val app = getApplication<android.app.Application>()
+        L.save(app, L.clear(L.load(app), food))
+    }
+
+    /** Logs every part of an idea; a leftover uses up its portions. */
+    fun addIdea(meal: Meal, idea: com.mrboora.plate.data.MealIdeas.Idea, parts: List<com.mrboora.plate.data.MealIdeas.Part>) {
+        parts.forEach { p -> addEntry(meal, p.food, p.amount, remember = idea.kind != com.mrboora.plate.data.MealIdeas.Kind.LEFTOVER) }
+    }
+
+    /** A pot made for [portions] sittings, [eaten] of them logged now: the rest are leftovers for 48 h. */
+    fun cooked(portion: FoodItem, portions: Int, eaten: Float) {
+        val L = com.mrboora.plate.data.Leftovers
+        val app = getApplication<android.app.Application>()
+        // Called right after saveMix, whose addEntry takes off what was eaten now: start the pot full.
+        L.save(app, L.cooked(L.load(app), portion, portions.toFloat(), 0f, System.currentTimeMillis()))
+    }
+
     /** Your saved and homemade foods matching any of the typed words, for "Made by you" on top. */
     suspend fun searchMine(query: String): List<FoodItem> = withContext(Dispatchers.Default) {
         // Only what you made: a Health Canada food you once logged isn't "made by you" (beer search, Dec 11).
@@ -489,7 +609,10 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query, _country.value) }
 
-    suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching { OpenFoodFacts.barcode(code) }
+    suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching {
+        // Your own food from the label first, then Open Food Facts.
+        com.mrboora.plate.data.Barcodes.keyFor(getApplication(), code)?.let { k -> dao.savedFood(k)?.let(::current) } ?: OpenFoodFacts.barcode(code)
+    }
 
     fun resetAll() = viewModelScope.launch {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

@@ -1,0 +1,18 @@
+# Words people spell more than one way. One group per line; a search for any finds them all.
+dal|daal|dhal|dhaal
+sabji|sabzi|subji|subzi
+roti|chapati|chapatti|phulka
+paratha|parantha|prantha
+rajma|rajmah
+chole|chhole|chana masala
+paneer|panir
+biryani|biriyani|briyani
+dosa|dosai
+idli|idly
+pakora|pakoda
+raita|raitha
+poha|pohe
+aloo|alu
+gobi|gobhi
+bhindi|okra
+chai|masala tea

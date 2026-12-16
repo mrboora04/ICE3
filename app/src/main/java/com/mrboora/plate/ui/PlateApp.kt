@@ -376,6 +376,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     },
                     onWater = vm::addWater,
                     onAddPortion = vm::addPortion,
+                    onDuplicate = vm::duplicateEntry,
                     onSetAmount = vm::setAmount,
                     updateVersion = update?.versionName,
                     onUpdateTap = { update?.let { vm.showUpdate(); com.mrboora.plate.data.AppUpdates.oneTap(context, it) } },
@@ -432,7 +433,8 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                         )
                     },
                     logScale = { addWeight ->
-                        bodyCheck?.let { r ->
+                        // Premium (Dec 7): hidden when the premium switch is off.
+                        bodyCheck?.takeIf { com.mrboora.plate.data.Premium.on.value }?.let { r ->
                             com.mrboora.plate.ui.screens.LogScaleCard(
                                 r, profile, currentKg, burnFactor, PlateViewModel.today(),
                                 onApply = vm::applyBurnFactor, onAddWeight = addWeight,
@@ -533,6 +535,9 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     country = country,
                     onAddOnce = { food, n -> vm.addEntry(meal, food, n, remember = false) },
                     homemadeHelp = vm::homemadeHelp,
+                    ideaHooks = remember(vm) { com.mrboora.plate.ui.screens.IdeaHooks(vm::mealIdeas, vm::addIdea, vm::cooked, vm::clearLeftover, vm::favourites, vm::lastNight) },
+                    onUndoSince = vm::undoAddsSince,
+                    onCreateFromLabel = vm::createFromLabel,
                 )
             }
             composable("edit") {

@@ -1,5 +1,7 @@
 package com.mrboora.plate.ui.screens
 
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.rounded.RiceBowl
@@ -116,6 +118,18 @@ import kotlin.math.roundToInt
 private val tab = TextStyle(fontFeatureSettings = TABULAR)
 
 /** "How much did you have?" help for homemade dishes, given by the add screen to its amount sheet. */
+val LocalLabelSave = androidx.compose.runtime.compositionLocalOf<((FoodItem, String) -> Unit)?> { null }
+
+/** Beers from Plate's beer list get the can sheet (premium). */
+private fun isBeerSheet(food: FoodItem): Boolean =
+    com.mrboora.plate.data.Premium.on.value && com.mrboora.plate.data.BeerList.abvOf(food) != null && com.mrboora.plate.data.BeerList.choices(food) != null
+
+/** Set when the add screen stays open after adding and offers Undo (Design 1.2 audit, Dec 15). */
+val LocalUndo = androidx.compose.runtime.compositionLocalOf<((Long) -> Unit)?> { null }
+
+/** Keys of recently logged foods, for the "you had it last time" dot on beer rows. */
+val LocalRecentKeys = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
 val LocalHomemade = androidx.compose.runtime.compositionLocalOf<(suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp)?> { null }
 
 @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -160,9 +174,19 @@ fun AddFoodScreen(
     country: String = "",
     /** For a homemade dish: the last amount you had and what fits the rest of this meal's day. */
     homemadeHelp: (suspend (FoodItem, Meal) -> com.mrboora.plate.data.HomemadeHelp)? = null,
+    /** "Not sure what to make?" (premium): ideas, adding one, and pots cooked for later. */
+    ideaHooks: IdeaHooks? = null,
+    /** Undo on the snackbar after adding: removes what was added since that time. */
+    onUndoSince: ((Long) -> Unit)? = null,
+    /** "Not found yet": a food copied from the label, kept with its barcode. */
+    onCreateFromLabel: ((FoodItem, String) -> Unit)? = null,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalCountry provides country,
+        LocalIdeas provides ideaHooks,
+        LocalUndo provides onUndoSince,
+        LocalLabelSave provides onCreateFromLabel,
+        LocalRecentKeys provides recent.take(30).map { it.key }.toSet(),
         LocalHomemade provides homemadeHelp?.let { h -> val forMeal: suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp = { f -> h(f, meal) }; forMeal },
     ) {
     AddFoodBody(
@@ -244,6 +268,19 @@ private fun AddFoodBody(
     val c = Plate.colors
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf(startQuery) }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // After adding, stay in the list with Undo (Design 1.2 audit, Dec 15); without Undo, leave as before.
+    val undo = LocalUndo.current
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    val undoScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun added(name: String, since: Long) {
+        if (undo == null) { onBack(); return }
+        undoScope.launch {
+            snack.currentSnackbarData?.dismiss()
+            val r = snack.showSnackbar("$name added", "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) undo(since)
+        }
+    }
     var showShake by rememberSaveable { mutableStateOf(false) }
     // Typed a description like "1 banana with 30 g berries and 400 ml milk": read it into a mix.
     val isMix = com.mrboora.plate.data.MixParser.looksLikeMix(query)
@@ -272,6 +309,7 @@ private fun AddFoodBody(
             draft = if (useDraft) chipDraft ?: mixDraft else null,
             onRemember = onRemember,
             foodTypes = foodTypes,
+            onCooked = LocalIdeas.current?.onCooked ?: { _, _, _ -> },
         )
     }
     var local by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
@@ -292,6 +330,8 @@ private fun AddFoodBody(
     var pickedAmount by remember { mutableStateOf<Float?>(null) }
     var showBarcode by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    // The barcode that wasn't found: Create opens the label form with it.
+    var unknownCode by remember { mutableStateOf<String?>(null) }
     var suggestion by remember { mutableStateOf<String?>(null) }
     var showRequest by remember { mutableStateOf(false) }
     var scanMsg by remember { mutableStateOf<String?>(null) } // "loading" while looking up a scanned code
@@ -303,7 +343,7 @@ private fun AddFoodBody(
             lookupBarcode(code).fold(
                 onSuccess = { found ->
                     if (found != null) { scanMsg = null; picked = found }
-                    else scanMsg = "Barcode $code isn't in Open Food Facts yet. Tap Create to add it yourself."
+                    else { unknownCode = code; scanMsg = "Barcode $code isn't in Open Food Facts yet. Tap Create to add it yourself." }
                 },
                 onFailure = { scanMsg = "Couldn't look up barcode $code. Check your connection." },
             )
@@ -319,10 +359,14 @@ private fun AddFoodBody(
                 com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_A,
                 com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_E,
             )
+            // Zooms in by itself on small or far codes (cans, shiny labels).
+            .enableAutoZoom()
             .build()
         com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { barcode -> barcode.rawValue?.let(::lookupScanned) }
             .addOnFailureListener { showBarcode = true }
+            // Backed out of the camera (often because it wouldn't read): offer typing next.
+            .addOnCanceledListener { scanMsg = "Camera couldn't read it? Type the 12 or 13 digits printed under the bars." }
     }
 
     // Browsing: a shelf title ("Drinks", "Restaurants") and, for restaurants, a chain.
@@ -382,8 +426,9 @@ private fun AddFoodBody(
     /** Logs the usual serving straight away: one item, or the food's serving size in grams. */
     fun quickAdd(food: FoodItem) {
         // Exactly what the row shows: a tablespoon of peanut butter, one roti, 100 g of cake.
+        val since = System.currentTimeMillis()
         onAdd(food, Portions.usual(food).second)
-        onBack()
+        added(food.name, since)
     }
 
     /** "Made at home: build it now": the homemade builder, named from what was typed. */
@@ -408,7 +453,7 @@ private fun AddFoodBody(
                     online = it
                     onlineState = if (it.isEmpty()) "none" else null
                 },
-                onFailure = { onlineState = "Couldn't reach the online food lists. Check your connection." },
+                onFailure = { onlineState = "You seem to be offline, so the online lists can't be searched. Foods on this phone still work." },
             )
         }
     }
@@ -429,7 +474,7 @@ private fun AddFoodBody(
         label = "food page",
     ) { open ->
     CompositionLocalProvider(LocalShared provides SharedScopes(this@SharedTransitionLayout, this@AnimatedContent)) {
-    if (open != null) {
+    if (open != null && !isBeerSheet(open)) {
         FoodPage(
             open, pickedFrom, onBack = { picked = null; pickedAmount = null },
             // Only dishes have parts to change (Dec 10 words).
@@ -437,9 +482,10 @@ private fun AddFoodBody(
         ) {
             AmountSheet(open, initial = pickedAmount, onDismiss = { picked = null; pickedAmount = null }, foodTypes = foodTypes, inline = true) { chosen, grams ->
                 pickedAmount = null
+                val since = System.currentTimeMillis()
                 onAdd(chosen, grams)
                 picked = null
-                onBack()
+                added(chosen.name, since)
             }
         }
     } else
@@ -465,6 +511,7 @@ private fun AddFoodBody(
             )
         },
         containerColor = c.ground,
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snack) },
     ) { pad ->
         // Read here: the list builder below isn't a composable, so it can't read it itself.
         val country = LocalCountry.current
@@ -488,8 +535,10 @@ private fun AddFoodBody(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { if (!browsing) runOnline() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 )
+                // Opens with the keyboard up, ready to type (Design 1.2 audit, Dec 15).
+                LaunchedEffect(Unit) { if (startQuery.isBlank()) runCatching { searchFocus.requestFocus() } }
             }
 
             scanMsg?.let { msg ->
@@ -505,6 +554,7 @@ private fun AddFoodBody(
                             Text(msg, style = MaterialTheme.typography.bodyMedium)
                             Row {
                                 TextButton({ scanMsg = null; showCreate = true }) { Text("Create") }
+                                // (with a code: the label form below, not the restaurant form)
                                 TextButton({ scanMsg = null; showBarcode = true }) { Text("Type the number") }
                                 TextButton({ scanMsg = null }) { Text("Dismiss") }
                             }
@@ -551,6 +601,9 @@ private fun AddFoodBody(
                     items(shown, key = { "s" + it.key }) { FoodRow(it, "s" + it.key, { pickedFrom = "s" + it.key; picked = it }, null, ::quickAdd) }
                 }
             } else if (query.isBlank()) {
+                // Premium: a few ideas from what you already cook, sized to your day (Dec 15).
+                item { RepeatSection(meal, onMore = { runCatching { searchFocus.requestFocus() } }, onDone = { name, since -> added(name, since) }) }
+                item { MealIdeasCard(meal, onDone = { name, since -> added(name, since) }) }
                 // Your own dishes first, one tap away, right under the search box.
                 item {
                     Eyebrow("Your dishes")
@@ -653,7 +706,7 @@ private fun AddFoodBody(
                         Text(if (how.count { it == '=' } > 1) how.substringBefore(" = ") + " = " + how.substringAfterLast(" = ") else how,
                             style = MaterialTheme.typography.bodySmall, color = c.muted)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                            Button({ onAdd(food, grams / Portions.gramsPerMl(food)); onBack() }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
+                            Button({ val since = System.currentTimeMillis(); onAdd(food, grams / Portions.gramsPerMl(food)); added(food.name, since) }) { Text("Add · ≈ %,d kcal".format(food.kcalFor(grams).roundToInt())) }
                             TextButton({ pickedAmount = grams; pickedFrom = null; picked = food }) { Text("Change") }
                         }
                     }
@@ -715,8 +768,14 @@ private fun AddFoodBody(
                     when (val st = onlineState) {
                         "loading" -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         null -> if (online.isEmpty()) TextButton({ runOnline() }) { Text("Search packaged foods online for \"${query.trim()}\"") }
-                        "none" -> Text("No packaged products match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                        else -> Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        "none" -> Text("No packaged products online match \"${query.trim()}\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        else -> Column {
+                            Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                            Row {
+                                TextButton({ runOnline() }) { Text("Try again") }
+                                TextButton({ showRequest = true }) { Text("Request it") }
+                            }
+                        }
                     }
                 }
                 if (local.isNotEmpty()) {
@@ -795,7 +854,24 @@ private fun AddFoodBody(
             }
         }
     }
-    if (showCreate) {
+    // A beer from the list opens the can sheet over the list (Sheet board) instead of the food page.
+    picked?.takeIf(::isBeerSheet)?.let { beer ->
+        BeerSheet(beer, onDismiss = { picked = null }) { ml ->
+            val since = System.currentTimeMillis()
+            onAdd(beer, ml)
+            picked = null
+            added(beer.name, since)
+        }
+    }
+    val labelSave = LocalLabelSave.current
+    val code = unknownCode
+    if (showCreate && code != null && labelSave != null) {
+        LabelFormScreen(code, onDismiss = { showCreate = false; unknownCode = null }) { food ->
+            showCreate = false; unknownCode = null
+            labelSave(food, code)
+            pickedFrom = null; pickedAmount = food.servingG; picked = food
+        }
+    } else if (showCreate) {
         CreateFoodDialog(initialName = query, onDismiss = { showCreate = false }) { food ->
             showCreate = false
             onCreate(food)
@@ -880,11 +956,17 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
                 // Menu board: the name, dots, and the calories for the amount people usually have
                 // (a tablespoon of peanut butter, 5 cubes of paneer), not per 100 g.
                 val (usualLabel, usualAmount) = remember(food) { Portions.usual(food) }
+                if (food.key in LocalRecentKeys.current && com.mrboora.plate.data.BeerList.abvOf(food) != null) {
+                    Box(Modifier.padding(bottom = 4.dp).size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.accent))
+                }
                 MenuLine(
                     food.name, "$approx${food.kcalFor(Portions.weight(food, usualAmount)).roundToInt()}", unit = "KCAL",
                     numberStyle = PosterType.number.copy(fontSize = 24.sp, lineHeight = 24.sp), maxLines = 2,
                 )
                 val parts = buildList {
+                    // Beer brands: the strength, and a dot for the one you had last time (BrandSearch board).
+                    com.mrboora.plate.data.BeerList.abvOf(food)?.let { add(com.mrboora.plate.data.BeerList.abvText(it)) }
+                    if (food.key in LocalRecentKeys.current && com.mrboora.plate.data.BeerList.abvOf(food) != null) add("you had it last time")
                     add(usualLabel)
                     if (food.brand.isNotBlank() && !com.mrboora.plate.data.Sources.namesBrand(food)) add(food.brand)
                     // The ≈ and the line below already say it's an estimate.
@@ -914,7 +996,7 @@ private fun FoodRow(food: FoodItem, rowKey: String, onClick: () -> Unit, onForge
 }
 
 /** A logged food being changed: "Breakfast · 8:10 AM", its meal, and Move / Remove. */
-class LoggedEdit(val subtitle: String, val meal: Meal, val onMove: (Meal) -> Unit, val onRemove: () -> Unit)
+class LoggedEdit(val subtitle: String, val meal: Meal, val onMove: (Meal) -> Unit, val onRemove: () -> Unit, val onAnother: (() -> Unit)? = null)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1130,8 +1212,10 @@ internal fun AmountSheet(
                     else poured?.let { "Add ${Portions.drinkAmount(it.name, drinkCount)} of ${Portions.drinkName(chosen)}" } ?: "Add",
                 )
             }
-            if (editing != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+            if (editing != null) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // The same food again, same amount (Design 1.2 audit, Dec 15).
+                editing.onAnother?.let { another -> TextButton(another, contentPadding = PaddingValues(0.dp)) { Text("Add another", color = c.ink) } }
+                Box {
                     var moving by remember { mutableStateOf(false) }
                     TextButton({ moving = true }, contentPadding = PaddingValues(0.dp)) { Text("Move to another meal", color = c.ink) }
                     androidx.compose.material3.DropdownMenu(moving, { moving = false }) {
