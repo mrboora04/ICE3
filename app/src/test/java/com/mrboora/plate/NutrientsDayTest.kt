@@ -60,4 +60,16 @@ class NutrientsDayTest {
         assertEquals("Milk, 3.25%", tip?.food?.name) // ham pushes salt over, cake doesn't fit 300 kcal
         assertEquals(15, tip?.adds)
     }
+
+    @Test fun unknownIsNotZero() {
+        val t = NutrientsDay.today(listOf(e("Dal", "iron=3;fibre=8")))
+        val zinc = Micro.entries.first { it.key == "zinc" }
+        val iron = Micro.entries.first { it.key == "iron" }
+        assertEquals(NutrientsDay.NO_INFO, NutrientsDay.value(zinc, t))
+        assertEquals("about 15% of a day's worth", NutrientsDay.value(iron, t))
+        // The gap is never a nutrient nobody has a number for.
+        assertEquals(iron, NutrientsDay.least(t))
+        assertEquals("0 of 1 day", NutrientsDay.ofDays(0, 1))
+        assertEquals("2 of 6 days", NutrientsDay.ofDays(2, 6))
+    }
 }

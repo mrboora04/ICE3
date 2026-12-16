@@ -127,13 +127,13 @@ fun NutrientsCard(entries: List<FoodEntry>, isToday: Boolean, kcalLeft: Float, h
             )
             Section("Getting enough")
             NutrientsDay.NEEDS.forEach { m ->
-                Line(NutrientsDay.name(m), if (days == 0) NutrientsDay.worth(NutrientsDay.pct(m, t.totals[m.key] ?: 0f))
-                    else r?.let { "Enough on ${it.enough[m] ?: 0} of ${it.days} days" } ?: "")
+                Line(NutrientsDay.name(m), if (days == 0) NutrientsDay.value(m, t)
+                    else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "Enough on ${NutrientsDay.ofDays(it.enough[m] ?: 0, it.daysFor(m))}" } ?: "")
             }
             Section("Keep under")
             NutrientsDay.LIMITS.forEach { m ->
-                Line(NutrientsDay.name(m), if (days == 0) NutrientsDay.worth(NutrientsDay.pct(m, t.totals[m.key] ?: 0f))
-                    else r?.let { "More than a day's worth on ${it.over[m] ?: 0} of ${it.days} days" } ?: "")
+                Line(NutrientsDay.name(m), if (days == 0) NutrientsDay.value(m, t)
+                    else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: "")
             }
             Text(
                 NutrientsDay.footer(if (days == 0) 0 else r?.estimated ?: 0),
