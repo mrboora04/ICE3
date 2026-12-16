@@ -174,7 +174,6 @@ fun ProgressScreen(
                 )
             }
         } else {
-            item { WeekCard(history, targets.kcal, weights, Modifier.padding(horizontal = 16.dp)) }
             item { Eyebrow("Your days", Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
             items(history.take(shown), key = { it.day }) { d ->
                 val hasSelfie = d.day in selfieDays
@@ -295,7 +294,7 @@ private fun MonthCalendar(byDay: Map<Long, DaySummary>, onOpenDay: (Long) -> Uni
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            listOf(DayStatus.ON_TARGET to "Fits your day", DayStatus.OVER to "Bigger or lighter day").forEach { (s, l) ->
+            listOf(DayStatus.ON_TARGET to "On target", DayStatus.OVER to "Over", DayStatus.UNDER to "Under").forEach { (s, l) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(StatusColors.strong(s, c)))
                     Text(" $l", style = MaterialTheme.typography.labelSmall, color = c.muted)
@@ -365,11 +364,10 @@ private fun DayCard(day: DaySummary, target: Int, onOpen: () -> Unit, modifier: 
     val strong = StatusColors.strong(d.status, c)
     val diff = (d.kcal - target).roundToInt()
     val badge = when (d.status) {
-        // Calm words (ProgressCalm board): no arrows, no "over" or "under".
-        DayStatus.ON_TARGET -> "✓ Fits your day"
-        DayStatus.OVER -> "A bigger day"
-        DayStatus.UNDER -> "A lighter day"
-        DayStatus.NOT_LOGGED -> "Not logged · Add it"
+        DayStatus.ON_TARGET -> "✓ On target"
+        DayStatus.OVER -> "▲ Over by %,d".format(diff)
+        DayStatus.UNDER -> "▼ Under by %,d".format(-diff)
+        DayStatus.NOT_LOGGED -> "Not logged"
     }
     val date = LocalDate.ofEpochDay(d.day)
     val title = when (d.day) {
@@ -439,56 +437,13 @@ private fun DayCard(day: DaySummary, target: Int, onOpen: () -> Unit, modifier: 
                 if (more > 0) "$names  +$more more" else names,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            if (false) {
+            if (d.status == DayStatus.OVER) {
                 val (name, kcal) = d.foods.first()
                 Text(
                     // The name goes next to the number, never inside the pattern: "Milk 2%" would break it.
                     "Biggest: $name (" + "%,d kcal)".format(kcal.roundToInt()),
                     style = MaterialTheme.typography.bodySmall.merge(tab), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-    }
-}
-
-/**
- * "This week, about 1,940 a day · your aim 2,100" with a smoothed weight line and the weigh-in
- * dots (ProgressCalm board, Dec 15). A week's average, not a verdict on any one day.
- */
-@Composable
-private fun WeekCard(history: List<DaySummary>, target: Int, weights: List<WeightEntry>, modifier: Modifier) {
-    val c = Plate.colors
-    val u = LocalUnits.current
-    val today = LocalDate.now().toEpochDay()
-    val week = history.filter { it.day > today - 7 && it.status != DayStatus.NOT_LOGGED && it.kcal > 0f }
-    if (week.isEmpty()) return
-    val avg = week.sumOf { it.kcal.toDouble() } / week.size
-    val recent = weights.filter { it.day > today - 35 }.sortedBy { it.day }
-    val smooth = com.mrboora.plate.data.WeightTrend.smooth(recent)
-    PlateCard(modifier, padding = 16.dp) {
-        Text("This week, about", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("%,d".format(avg.roundToInt()), style = PosterType.number.copy(fontSize = 34.sp, lineHeight = 32.sp))
-            Text("  a day · your aim %,d".format(target), style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        if (smooth.size >= 2) {
-            val lo = (recent.minOf { it.kg }).coerceAtMost(smooth.minOf { it.second }) - 0.3f
-            val hi = (recent.maxOf { it.kg }).coerceAtLeast(smooth.maxOf { it.second }) + 0.3f
-            val d0 = recent.first().day
-            val span = (recent.last().day - d0).coerceAtLeast(1)
-            val line = c.accent
-            val dot = c.muted
-            Canvas(Modifier.fillMaxWidth().height(70.dp).padding(top = 10.dp)) {
-                fun pt(day: Long, kg: Float) = Offset((day - d0).toFloat() / span * size.width, size.height - (kg - lo) / (hi - lo) * size.height)
-                recent.forEach { drawCircle(dot, 3.dp.toPx(), pt(it.day, it.kg)) }
-                val path = androidx.compose.ui.graphics.Path()
-                smooth.forEachIndexed { i, (day, kg) -> val p = pt(day, kg); if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
-                drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            }
-            val change = com.mrboora.plate.data.WeightTrend.weekChange(smooth)
-            Row(Modifier.fillMaxWidth()) {
-                Text("Weight, smoothed", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f))
-                change?.let { Text("${if (it > 0) "+" else if (it < 0) "−" else ""}${u.weight(kotlin.math.abs(it))} this week", style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
