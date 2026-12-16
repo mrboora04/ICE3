@@ -1,11 +1,10 @@
 {
-  "versionCode": 77,
-  "versionName": "2.16.3",
+  "versionCode": 78,
+  "versionName": "2.16.4",
   "notes": [
-    "Not sure what to make? Ideas from what you cook, leftovers first, sized to your day",
-    "Adding stays on the list with Undo; your favourites in one tap; beer by brand with can sizes",
-    "Calm Progress days, a clearer date row, and a label form for barcodes Plate doesn't know"
+    "Progress is back as it was, with brown instead of red for a bigger day",
+    "Keeps the clearer date row and everything else from 2.16.3"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
-  "sha256": "9bf5268bf229060aa9b46481678179bd179aa293e4de9ac78f3004e1646600d5"
+  "sha256": "06d388ae2ad1b1fef8b2182a55574ba99627a3e96e7f7cc5660f02350e7a228e"
 }
