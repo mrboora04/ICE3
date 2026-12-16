@@ -453,7 +453,7 @@ private fun AddFoodBody(
                     online = it
                     onlineState = if (it.isEmpty()) "none" else null
                 },
-                onFailure = { onlineState = "Couldn't reach the online food lists. Check your connection." },
+                onFailure = { onlineState = "You seem to be offline, so the online lists can't be searched. Foods on this phone still work." },
             )
         }
     }
@@ -768,8 +768,14 @@ private fun AddFoodBody(
                     when (val st = onlineState) {
                         "loading" -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         null -> if (online.isEmpty()) TextButton({ runOnline() }) { Text("Search packaged foods online for \"${query.trim()}\"") }
-                        "none" -> Text("No packaged products match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                        else -> Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        "none" -> Text("No packaged products online match \"${query.trim()}\".", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        else -> Column {
+                            Text(st, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                            Row {
+                                TextButton({ runOnline() }) { Text("Try again") }
+                                TextButton({ showRequest = true }) { Text("Request it") }
+                            }
+                        }
                     }
                 }
                 if (local.isNotEmpty()) {

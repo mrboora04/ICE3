@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -151,10 +153,10 @@ private fun IdeaSheet(idea: MealIdeas.Idea, onDismiss: () -> Unit, onClear: (() 
                         Text(MealIdeas.shortName(p.food.name).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
                         Text(MealIdeas.amount(p), style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
-                    FilledTonalIconButton({ amounts[i] = (amounts[i] - step).coerceAtLeast(step) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                    FilledTonalIconButton({ amounts[i] = (amounts[i] - step).coerceAtLeast(step) }, Modifier.size(48.dp)) { Text("−", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Less" }) }
                     Text(MealIdeas.amount(p).substringBefore(" · "), Modifier.width(84.dp), style = MaterialTheme.typography.titleMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
-                    FilledTonalIconButton({ amounts[i] = amounts[i] + step }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                    FilledTonalIconButton({ amounts[i] = amounts[i] + step }, Modifier.size(48.dp)) { Text("+", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "More" }) }
                 }
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -304,9 +306,9 @@ fun BeerSheet(food: FoodItem, onDismiss: () -> Unit, onAdd: (Float) -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("How many?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                FilledTonalIconButton({ if (count > 1) count-- }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                FilledTonalIconButton({ if (count > 1) count-- }, Modifier.size(48.dp)) { Text("−", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Less" }) }
                 Text("$count", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 18.dp))
-                FilledTonalIconButton({ count++ }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                FilledTonalIconButton({ count++ }, Modifier.size(48.dp)) { Text("+", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "More" }) }
             }
             val word = com.mrboora.plate.data.BeerList.sizeName(ml)
             Button({ onAdd((ml * count).toFloat()) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(56.dp)) {
