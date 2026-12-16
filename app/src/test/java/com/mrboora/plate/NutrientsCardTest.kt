@@ -13,7 +13,9 @@ import androidx.compose.ui.test.performClick
 import com.mrboora.plate.data.FoodEntry
 import com.mrboora.plate.data.FoodItem
 import com.mrboora.plate.data.Meal
+import com.mrboora.plate.data.NutrientGoals
 import com.mrboora.plate.data.NutrientsDay
+import com.mrboora.plate.data.Sex
 import com.mrboora.plate.ui.screens.NutrientHooks
 import com.mrboora.plate.ui.screens.NutrientsCard
 import com.mrboora.plate.ui.theme.Plate
@@ -40,13 +42,16 @@ class NutrientsCardTest {
         e("Dal (lentil curry)", "fibre=8;iron=4;calcium=60;vitD=0;potassium=600;magnesium=80;folate=180;sodium=900"),
         e("Roti / chapati", "fibre=4;iron=2;sodium=500;magnesium=40"),
         e("Coffee with sugar, milk 3.25%", "calcium=120;vitD=1;sugars=12;satfat=3;vitB12=0.4"),
-        e("Chicken wrap", ""), e("Samosa", ""),
+        e("Chicken wrap", "").copy(kcal = 200f), e("Samosa", "").copy(kcal = 200f),
     )
     private val milk = FoodItem("Milk, 3.25%", "", 60f, 3f, 5f, 3f, 250f, drink = true, micros = mapOf("vitD" to 1.9f, "calcium" to 113f))
-    private val hooks = NutrientHooks(
-        range = { NutrientsDay.range(entries, 20_000L, it) },
-        tip = { m, t, left -> NutrientsDay.tip(m, t, listOf(milk to 250f), left) },
-        onAddTip = {},
+    private val goals = NutrientGoals.forPerson(
+        File("src/main/assets/dri_targets.csv").readLines().asSequence().let { NutrientGoals.parse(it) }, Sex.MALE, 35, 2200,
+    )
+    private fun hooks(hour: Int = 20, multi: Boolean = false, avoid: Set<String> = emptySet()) = NutrientHooks(
+        range = { d, g -> NutrientsDay.range(entries, 20_000L, d, g) },
+        tip = { m, t, left, g -> NutrientsDay.tip(m, t, listOf(milk to 250f), left, g = g) },
+        onAddTip = {}, multiOn = multi, avoid = avoid, hour = { hour },
     )
 
     private fun save(name: String) {
@@ -56,19 +61,43 @@ class NutrientsCardTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun closedThenOpen() {
+    private fun show(list: List<FoodEntry>, h: NutrientHooks, scale: Float = 1f, premium: Boolean = true) {
         rule.setContent {
-            PlateTheme {
-                Box(Modifier.fillMaxSize().background(Plate.colors.ground).padding(16.dp_)) {
-                    NutrientsCard(entries, isToday = true, kcalLeft = 700f, hooks = hooks)
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, scale),
+            ) {
+                PlateTheme {
+                    Box(Modifier.fillMaxSize().background(Plate.colors.ground).padding(16.dp_)) {
+                        if (premium) NutrientsCard(list, isToday = true, kcalLeft = 700f, goals = goals, hooks = h)
+                        else com.mrboora.plate.ui.screens.NutrientsTeaser({}, {})
+                    }
                 }
             }
         }
+    }
+
+    @Test fun closedThenOpen() {
+        show(entries, hooks())
         save("nutrients_closed")
         rule.onNodeWithText("See all nutrients").performClick()
         save("nutrients_open")
+        rule.onNodeWithText("Set").performClick()
+        rule.onNodeWithText("Nut allergy").performClick()
+        save("nutrients_avoid")
         rule.onNodeWithText("7 days").performClick()
         save("nutrients_7_days")
+    }
+
+    @Test fun early() { show(entries.take(1), hooks(hour = 9)); save("nutrients_early") }
+    @Test fun lowInfo() { show(entries + listOf(e("Butter chicken", ""), e("Naan", "")).map { it.copy(kcal = 900f) }, hooks()); save("nutrients_low_info") }
+    @Test fun nothing() { show(emptyList(), hooks()); save("nutrients_nothing") }
+    @Test fun teaser() { show(entries, hooks(), premium = false); save("nutrients_teaser") }
+    @Test fun largeText() {
+        show(entries, hooks(), scale = 1.3f); rule.onNodeWithText("See all nutrients").performClick(); save("nutrients_text_130")
+    }
+    @Test fun hugeText() {
+        show(entries, hooks(), scale = 2f); rule.onNodeWithText("See all nutrients").performClick(); save("nutrients_text_200")
     }
 }
 

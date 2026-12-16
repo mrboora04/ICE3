@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -409,16 +410,28 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     foodFor = vm::foodFor,
                     onMove = { e, m -> vm.moveEntry(e, m) },
                     nutrients = {
+                        val pad = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         if (com.mrboora.plate.data.Premium.on.value) {
-                            val hooks = remember(vm) {
-                                com.mrboora.plate.ui.screens.NutrientHooks(vm::nutrientRange, vm::nutrientTip) { tip ->
-                                    vm.addEntry(Meal.forNow(), tip.food, tip.amount)
-                                }
+                            val settings by vm.nutrientSettings.collectAsStateWithLifecycle()
+                            val hooks = remember(vm, settings, day) {
+                                com.mrboora.plate.ui.screens.NutrientHooks(
+                                    vm::nutrientRange, vm::nutrientTip, { tip -> vm.addEntry(Meal.forNow(), tip.food, tip.amount) },
+                                    multiToday = vm.multiOn(day), multiOn = settings.multiSince != null, onMulti = vm::setMultivitamin,
+                                    avoid = settings.avoid, onAvoid = vm::setAvoid,
+                                )
                             }
                             val eaten = entries.filter { it.unit != com.mrboora.plate.data.MissedDays.UNIT }.sumOf { it.kcal.toDouble() }.toFloat()
-                            com.mrboora.plate.ui.screens.NutrientsCard(
-                                entries, day == PlateViewModel.today(), targets.kcal - eaten, hooks,
-                                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            val goals = remember(targets.kcal, profile) { vm.nutrientGoals(targets.kcal) }
+                            com.mrboora.plate.ui.screens.NutrientsCard(entries, day == PlateViewModel.today(), targets.kcal - eaten, goals, hooks, pad)
+                        } else if (day == PlateViewModel.today()) {
+                            var justHid by remember { mutableStateOf(false) }
+                            val hidden by com.mrboora.plate.data.NutrientsShown.hidden
+                            if (!hidden) com.mrboora.plate.ui.screens.NutrientsTeaser(
+                                onSee = { nav.navigate(Tab.PROFILE.route) { launchSingleTop = true } },
+                                onHide = { com.mrboora.plate.data.NutrientsShown.set(context, true); justHid = true },
+                                modifier = pad,
+                            ) else if (justHid) com.mrboora.plate.ui.screens.NutrientsHiddenLine(
+                                { com.mrboora.plate.data.NutrientsShown.set(context, false); justHid = false }, pad,
                             )
                         }
                     },

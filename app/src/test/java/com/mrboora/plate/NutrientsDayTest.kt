@@ -24,7 +24,7 @@ class NutrientsDayTest {
 
     @Test fun foodsWithNoInfoAreNamedNotCountedAsZero() {
         val t = NutrientsDay.today(listOf(e("Dal", "iron=3"), e("Chicken wrap", ""), e("Samosa", ""), e("≈", "", unit = MissedDays.UNIT)))
-        assertEquals("Counted from 1 of 3 foods. Chicken wrap and 1 more: no info.", NutrientsDay.coverage(t))
+        assertEquals("Known for 33% of today's food. Chicken wrap and samosa: no info.", NutrientsDay.coverage(t))
     }
 
     @Test fun leastIsTheLowestShareOfADay() {
@@ -48,7 +48,7 @@ class NutrientsDayTest {
         assertEquals(1, r.estimated)
         assertEquals(1, r.enough[Micro.CALCIUM])
         assertEquals(1, r.over[Micro.SODIUM])
-        assertTrue(NutrientsDay.footer(r.estimated).endsWith("1 estimated day (≈) is left out of the counts."))
+        assertTrue(NutrientsDay.footer(r.estimated).endsWith("1 estimated day (≈) and days not logged are left out."))
     }
 
     @Test fun tipFitsTheDayAndDoesNotAddSalt() {
@@ -71,5 +71,58 @@ class NutrientsDayTest {
         assertEquals(iron, NutrientsDay.least(t))
         assertEquals("0 of 1 day", NutrientsDay.ofDays(0, 1))
         assertEquals("2 of 6 days", NutrientsDay.ofDays(2, 6))
+    }
+
+    private val rows = java.io.File("src/main/assets/dri_targets.csv").readLines().asSequence().let { com.mrboora.plate.data.NutrientGoals.parse(it) }
+
+    @Test fun targetsByAgeAndSex() {
+        val man = com.mrboora.plate.data.NutrientGoals.forPerson(rows, com.mrboora.plate.data.Sex.MALE, 35, 2000)
+        val woman = com.mrboora.plate.data.NutrientGoals.forPerson(rows, com.mrboora.plate.data.Sex.FEMALE, 35, 2000)
+        assertEquals(8f, man.target(Micro.IRON), 0f)
+        assertEquals(18f, woman.target(Micro.IRON), 0f)
+        assertEquals(2000f * 0.1f / 9f, man.target(Micro.SAT_FAT), 0.01f)
+        assertEquals("8 mg a day for you", man.targetLine(Micro.IRON))
+        assertEquals("from food only · 15 µg a day for you", man.targetLine(Micro.VIT_D))
+        assertEquals("under 2,300 mg a day", man.targetLine(Micro.SODIUM))
+        assertEquals("Health Canada's 100 g daily value", man.targetLine(Micro.SUGARS))
+        // Teens fall back to the label value.
+        assertEquals(Micro.IRON.dv, com.mrboora.plate.data.NutrientGoals.forPerson(rows, com.mrboora.plate.data.Sex.MALE, 16, 2000).target(Micro.IRON), 0f)
+        // "High" only where the upper limit counts food: zinc yes, magnesium never.
+        assertEquals(40f, man.upper(Micro.ZINC))
+        assertNull(man.upper(Micro.MAGNESIUM))
+        assertNull(man.upper(Micro.SODIUM))
+    }
+
+    @Test fun statesAndCoverageByCalories() {
+        val lunch = e("Dal", "iron=3", kcal = 400f)
+        val wrap = e("Chicken wrap", "", kcal = 600f)
+        assertEquals(NutrientsDay.State.NOTHING, NutrientsDay.state(NutrientsDay.today(emptyList()), true, 20))
+        assertEquals(NutrientsDay.State.LOW_INFO, NutrientsDay.state(NutrientsDay.today(listOf(lunch, wrap)), true, 20))
+        assertEquals("Known for 40% of today's food. Chicken wrap: no info.", NutrientsDay.coverage(NutrientsDay.today(listOf(lunch, wrap))))
+        assertEquals(NutrientsDay.State.EARLY, NutrientsDay.state(NutrientsDay.today(listOf(lunch)), true, 9))
+        assertEquals(NutrientsDay.State.NORMAL, NutrientsDay.state(NutrientsDay.today(listOf(lunch)), true, 18))
+        assertEquals(NutrientsDay.State.NORMAL, NutrientsDay.state(NutrientsDay.today(listOf(lunch, lunch.copy(meal = Meal.DINNER))), true, 9))
+    }
+
+    @Test fun multivitaminCountsEveryDayFromWhenAdded() {
+        val multi = mapOf("vitD" to 25f)
+        val t = NutrientsDay.today(listOf(e("Dal", "iron=3")), multi)
+        assertEquals(25f, t.totals["vitD"])
+        assertTrue("vitD" in t.known)
+        val log = listOf(e("Dal", "iron=3", d = day), e("Dal", "iron=3", d = day - 1), e("Dal", "iron=3", d = day - 2))
+        val r = NutrientsDay.range(log, day, 7, multi = multi, multiSince = day - 1)
+        assertEquals(2, r.enough[Micro.VIT_D])
+    }
+
+    @Test fun foodsIDontEat() {
+        val tags = java.io.File("src/main/assets/foods_i_dont_eat.csv").readLines().asSequence().let { com.mrboora.plate.data.FoodsIDontEat.parse(it) }
+        val F = com.mrboora.plate.data.FoodsIDontEat
+        val veg = F.expand(setOf("vegetarian"), tags)
+        assertTrue(F.hides(listOf("Butter chicken"), null, veg))
+        assertTrue(!F.hides(listOf("Dal (lentil curry)"), null, veg))
+        assertTrue(!F.hides(listOf("Eggplant curry"), null, F.expand(setOf("allergy_egg"), tags)))
+        assertTrue(F.hides(listOf("Rice", "Fried egg"), null, F.expand(setOf("allergy_egg"), tags))) // a dish line
+        assertTrue(F.hides(listOf("Something"), "13", F.expand(setOf("no_beef"), tags)))
+        assertTrue(F.expand(setOf("vegan"), tags).any { it.tag == "vegetarian" })
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,60 +28,75 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mrboora.plate.data.FoodEntry
+import com.mrboora.plate.data.FoodsIDontEat
 import com.mrboora.plate.data.Micro
+import com.mrboora.plate.data.Multivitamin
+import com.mrboora.plate.data.NutrientGoals
 import com.mrboora.plate.data.NutrientsDay
 import com.mrboora.plate.ui.theme.Plate
 import com.mrboora.plate.ui.theme.PosterType
 
 /** What the Nutrients card needs from the app. */
 class NutrientHooks(
-    val range: suspend (Int) -> NutrientsDay.Range,
-    val tip: suspend (Micro, NutrientsDay.Today, Float) -> NutrientsDay.Tip?,
+    val range: suspend (Int, NutrientGoals) -> NutrientsDay.Range,
+    val tip: suspend (Micro, NutrientsDay.Today, Float, NutrientGoals) -> NutrientsDay.Tip?,
     val onAddTip: (NutrientsDay.Tip) -> Unit,
+    /** What the multivitamin adds on the day shown (empty when not added or not yet counting). */
+    val multiToday: Map<String, Float> = emptyMap(),
+    val multiOn: Boolean = false,
+    val onMulti: (Boolean) -> Unit = {},
+    val avoid: Set<String> = emptySet(),
+    val onAvoid: (Set<String>) -> Unit = {},
+    val hour: () -> Int = { java.time.LocalTime.now().hour },
 )
 
 /**
- * Nutrients, lighter (board NutriLite, Boora's OK Dec 16; premium). Under the meals so logging
- * stays first. Closed: the one with least so far, one tip from the person's own food, salt, sugar
- * or saturated fat only when near a day's worth, and which foods had no info. "See all nutrients"
- * opens in place with Today / 7 days / 30 days.
+ * Nutrients, lighter (board NutriLite, Boora's OK Dec 16, with the audit update; premium). Under
+ * the meals so logging stays first. Closed: the one with least so far against the person's own
+ * target, one tip from their own food, salt, sugar or saturated fat only when near a day's worth,
+ * and coverage by calories. Early in the day (before 2 meals and 6 PM) gaps wait; under 60%
+ * known, gaps, tips and "See all" wait. "See all nutrients" opens in place with Today / 7 / 30
+ * days, Multivitamin and Foods I don't eat.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NutrientsCard(entries: List<FoodEntry>, isToday: Boolean, kcalLeft: Float, hooks: NutrientHooks, modifier: Modifier = Modifier) {
+fun NutrientsCard(
+    entries: List<FoodEntry>, isToday: Boolean, kcalLeft: Float, goals: NutrientGoals, hooks: NutrientHooks,
+    modifier: Modifier = Modifier,
+) {
     val c = Plate.colors
-    val t = remember(entries) { NutrientsDay.today(entries) }
-    if (t.foods == 0) return
-    val least = NutrientsDay.least(t)
+    val t = remember(entries, hooks.multiToday) { NutrientsDay.today(entries, hooks.multiToday) }
+    val hour = remember(entries) { hooks.hour() }
+    val state = NutrientsDay.state(t, isToday, hour)
+    val normal = state == NutrientsDay.State.NORMAL
+    val least = if (normal) NutrientsDay.least(t, goals) else null
     var open by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableStateOf(0) }
     var added by rememberSaveable { mutableStateOf<String?>(null) }
-    val tip = produceState<NutrientsDay.Tip?>(null, least, isToday, t.totals[least?.key]) {
-        value = if (isToday && least != null) hooks.tip(least, t, kcalLeft) else null
+    var avoidOpen by rememberSaveable { mutableStateOf(false) }
+    var otherOpen by rememberSaveable { mutableStateOf(false) }
+    val canOpen = state == NutrientsDay.State.NORMAL || state == NutrientsDay.State.EARLY
+    val tip = produceState<NutrientsDay.Tip?>(null, least, isToday, t.totals[least?.key], hooks.avoid) {
+        value = if (isToday && least != null) hooks.tip(least, t, kcalLeft, goals) else null
     }.value
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
             .border(1.dp, c.muted.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("NUTRIENTS", style = PosterType.section)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Premium", style = MaterialTheme.typography.labelSmall, color = c.ink,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.peach).padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-        Text("From your food ${if (isToday) "today" else "this day"}", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+        Header()
+        val at = if (state == NutrientsDay.State.EARLY) " · " + clock(hour) else ""
+        Text("From your food ${if (isToday) "today" else "this day"}$at", style = MaterialTheme.typography.bodyMedium, color = c.muted)
         least?.let { m ->
-            Column(Modifier.padding(top = 10.dp)) {
-                Text(NutrientsDay.name(m), style = MaterialTheme.typography.titleMedium)
-                val p = NutrientsDay.pct(m, t.totals[m.key] ?: 0f)
-                Text(NutrientsDay.worth(p) + if (isToday) " so far" else "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Column(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}) {
+                Text(NutrientsDay.name(m) + if (m == Micro.VIT_D) "  ·  from food only" else "", style = MaterialTheme.typography.titleMedium)
+                Text(NutrientsDay.value(m, t, goals) + if (isToday) " so far" else "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
             }
         }
         tip?.let { tp ->
@@ -104,44 +121,144 @@ fun NutrientsCard(entries: List<FoodEntry>, isToday: Boolean, kcalLeft: Float, h
                 ) { Text(if (done) "Added" else "Add") }
             }
         }
-        NutrientsDay.nearLimits(t).forEach { (m, p) ->
-            Column(Modifier.padding(top = 10.dp)) {
+        if (normal) NutrientsDay.nearLimits(t, goals).forEach { (m, p) ->
+            Column(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}) {
                 Text(NutrientsDay.name(m), style = MaterialTheme.typography.titleMedium)
                 Text(NutrientsDay.worth(p) + if (isToday) " so far" else "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
             }
         }
-        NutrientsDay.coverage(t)?.let {
+        NutrientsDay.message(state)?.let {
+            Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
+        }
+        NutrientsDay.coverage(t, isToday, early = state == NutrientsDay.State.EARLY)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 10.dp))
         }
-        if (open) {
+        if (open && canOpen) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Today", "7 days", "30 days").forEachIndexed { i, label ->
                     FilterChip(range == i, { range = i }, { Text(label) }, Modifier.heightIn(min = 48.dp))
                 }
             }
             val days = listOf(0, 7, 30)[range]
-            val r = produceState<NutrientsDay.Range?>(null, range, entries.size) { value = if (days == 0) null else hooks.range(days) }.value
+            val r = produceState<NutrientsDay.Range?>(null, range, entries.size, goals, hooks.multiOn) {
+                value = if (days == 0) null else hooks.range(days, goals)
+            }.value
             Text(
                 listOf("From your food today", "From your food this week", "From your food this month")[range],
                 style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 4.dp),
             )
             Section("Getting enough")
             NutrientsDay.NEEDS.forEach { m ->
-                Line(NutrientsDay.name(m), if (days == 0) NutrientsDay.value(m, t)
+                Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
                     else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "Enough on ${NutrientsDay.ofDays(it.enough[m] ?: 0, it.daysFor(m))}" } ?: "")
             }
             Section("Keep under")
             NutrientsDay.LIMITS.forEach { m ->
-                Line(NutrientsDay.name(m), if (days == 0) NutrientsDay.value(m, t)
+                Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
                     else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: "")
             }
+            Option("Multivitamin", if (hooks.multiOn) Multivitamin.ON_LINE else Multivitamin.ADD_LINE, if (hooks.multiOn) "Remove" else "Add") {
+                hooks.onMulti(!hooks.multiOn)
+            }
+            val chosen = FoodsIDontEat.CHIPS.filter { ch -> ch.tags.isNotEmpty() && ch.tags.all { it in hooks.avoid } }.map { it.label } +
+                FoodsIDontEat.OTHER.filter { it in hooks.avoid }.map { otherLabel(it) }
+            Option("Foods I don't eat", if (chosen.isEmpty()) "None set" else chosen.joinToString(", "), if (avoidOpen) "Done" else "Set", expanded = avoidOpen) {
+                avoidOpen = !avoidOpen
+            }
+            if (avoidOpen) {
+                FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FoodsIDontEat.CHIPS.forEach { ch ->
+                        val on = if (ch.tags.isEmpty()) otherOpen || FoodsIDontEat.OTHER.any { it in hooks.avoid } else ch.tags.all { it in hooks.avoid }
+                        FilterChip(on, {
+                            if (ch.tags.isEmpty()) otherOpen = !otherOpen
+                            else hooks.onAvoid(if (on) hooks.avoid - ch.tags.toSet() else hooks.avoid + ch.tags)
+                        }, { Text(ch.label) }, Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                if (otherOpen) {
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FoodsIDontEat.OTHER.forEach { tag ->
+                            val on = tag in hooks.avoid
+                            FilterChip(on, { hooks.onAvoid(if (on) hooks.avoid - tag else hooks.avoid + tag) }, { Text(otherLabel(tag)) }, Modifier.heightIn(min = 48.dp))
+                        }
+                    }
+                }
+                Text(FoodsIDontEat.TIPS_NOTE, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+                if (hooks.avoid.any { it.startsWith("allergy_") && it != "allergy_milk" }) {
+                    Text(FoodsIDontEat.ALLERGY_NOTE, style = MaterialTheme.typography.bodySmall, color = c.ink, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
             Text(
-                NutrientsDay.footer(if (days == 0) 0 else r?.estimated ?: 0),
+                NutrientsDay.footer(if (days == 0) 0 else r?.estimated ?: 0, goals),
                 style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp),
             )
         }
-        TextButton({ open = !open }, Modifier.heightIn(min = 48.dp)) { Text(if (open) "Show less" else "See all nutrients") }
+        if (canOpen) TextButton({ open = !open }, Modifier.heightIn(min = 48.dp).semantics { stateDescription = if (open) "Open" else "Closed" }) {
+            Text(if (open) "Show less" else "See all nutrients")
+        }
     }
+}
+
+/** Premium off (board NutriLite): what the card would show, with no free tip (Boora's pick). */
+@Composable
+fun NutrientsTeaser(onSee: () -> Unit, onHide: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Plate.colors
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
+            .border(1.dp, c.muted.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Header()
+        Text(
+            "See vitamins and minerals from your own food, with one tip a day from what you already eat.",
+            style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp),
+        )
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onSee, Modifier.heightIn(min = 48.dp)) { Text("See what's in it") }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onHide, Modifier.heightIn(min = 48.dp)) { Text("Hide") }
+        }
+    }
+}
+
+/** After Hide: one quiet line with Undo, no pop-up. */
+@Composable
+fun NutrientsHiddenLine(onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Nutrients hidden. You can bring it back in Profile.", style = MaterialTheme.typography.bodyMedium, color = Plate.colors.muted, modifier = Modifier.weight(1f))
+        TextButton(onUndo, Modifier.heightIn(min = 48.dp)) { Text("Undo") }
+    }
+}
+
+@Composable
+private fun Header() {
+    val c = Plate.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("NUTRIENTS", style = PosterType.section)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Premium", style = MaterialTheme.typography.labelSmall, color = c.ink,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.peach).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+private fun clock(hour: Int): String = when {
+    hour == 0 -> "12 AM"
+    hour < 12 -> "$hour AM"
+    hour == 12 -> "12 PM"
+    else -> "${hour - 12} PM"
+}
+
+private fun otherLabel(tag: String) = when (tag) {
+    "allergy_sesame" -> "Sesame"
+    "allergy_egg" -> "Eggs"
+    "allergy_fish" -> "Fish"
+    "allergy_shellfish" -> "Shellfish"
+    "allergy_soy" -> "Soy"
+    "allergy_wheat" -> "Wheat and gluten"
+    "allergy_mustard" -> "Mustard"
+    else -> tag
 }
 
 @Composable
@@ -149,11 +266,45 @@ private fun Section(title: String) {
     Text(title, style = MaterialTheme.typography.labelLarge, color = Plate.colors.muted, modifier = Modifier.padding(top = 12.dp))
 }
 
+/** Name with the person's target under it, and the words. Big text puts the words under the name. */
 @Composable
-private fun Line(name: String, words: String) {
+private fun Line(name: String, target: String, words: String) {
     val c = Plate.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(words, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+    val big = LocalDensity.current.fontScale >= 1.3f
+    val nameBlock = @Composable { m: Modifier ->
+        Column(m) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(target, style = MaterialTheme.typography.bodySmall, color = c.muted)
+        }
+    }
+    if (big) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
+            nameBlock(Modifier)
+            Text(words, style = MaterialTheme.typography.bodyMedium, color = c.ink, modifier = Modifier.padding(top = 2.dp))
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            nameBlock(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(words, style = MaterialTheme.typography.bodyMedium, color = c.ink, modifier = Modifier.fillMaxWidth(0.5f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+    }
+}
+
+/** Multivitamin / Foods I don't eat: a name, one muted line, and a 48 dp text button. */
+@Composable
+private fun Option(title: String, line: String, action: String, expanded: Boolean? = null, onClick: () -> Unit) {
+    val c = Plate.colors
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = c.muted)
+        }
+        TextButton(onClick, Modifier.heightIn(min = 48.dp).semantics {
+            if (expanded != null) stateDescription = if (expanded) "Open" else "Closed"
+        }) { Text(action) }
     }
 }

@@ -26,6 +26,10 @@ class CanadianFoods(private val context: Context) {
     /** Foods whose names start with [prefix], e.g. every "Egg, chicken" entry. */
     fun startingWith(prefix: String): List<FoodItem> = load().map { it.first }.filter { it.name.startsWith(prefix) }
 
+    /** The Health Canada food group of the food with exactly this name, or null. */
+    fun groupOf(name: String): String? = groups[name]
+    private val groups: Map<String, String> by lazy { load().associate { it.first.name to it.second } }
+
     /** All foods in the given food groups, alphabetically. */
     fun inGroups(groups: Set<String>): List<FoodItem> =
         load().filter { it.second in groups }.map { it.first }.sortedBy { it.name }

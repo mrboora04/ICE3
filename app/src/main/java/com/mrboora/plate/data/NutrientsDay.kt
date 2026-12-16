@@ -3,9 +3,11 @@ package com.mrboora.plate.data
 import kotlin.math.roundToInt
 
 /**
- * The lighter Nutrients card on Today (board NutriLite, Boora's OK Dec 16; premium). Plain words,
- * no bars: "about 25% of a day's worth", rounded to 5%, from Health Canada daily values. Foods
- * with no info are named and never counted as 0; estimated (≈) and unlogged days don't count.
+ * The lighter Nutrients card on Today (board NutriLite, Boora's OK Dec 16, audit update OK'd the
+ * same day; premium). Plain words, no bars: "about 25% of yours", rounded to 5%, against the
+ * person's own Health Canada targets ([NutrientGoals]). Foods with no info are named and never
+ * counted as 0; estimated (≈) and unlogged days don't count. A multivitamin added once counts
+ * every day. Coverage is by calories; under 60% the card shows no gap, tip or salt line.
  */
 object NutrientsDay {
     /** Shown as "Keep under", in this order. */
@@ -13,55 +15,106 @@ object NutrientsDay {
     /** Shown as "Getting enough", in this order. */
     val NEEDS = Micro.entries.filter { !it.limit }
 
+    /** Under this share of today's kcal with info, gaps and tips wait. */
+    const val MIN_KNOWN = 0.6f
+    /** No gap before this many meals, unless it's this hour or later. */
+    const val EARLY_MEALS = 2
+    const val EARLY_UNTIL_HOUR = 18
+
     fun name(m: Micro) = when (m) {
         Micro.SODIUM -> "Salt (sodium)"
         Micro.SUGARS -> "Sugar"
         else -> m.label
     }
 
-    /** Fraction of the daily value, rounded to the nearest 5%. */
-    fun pct(m: Micro, amount: Float): Int = ((amount / m.dv * 100f) / 5f).roundToInt() * 5
+    /** Share of the target, rounded to the nearest 5%. */
+    fun pct(m: Micro, amount: Float, g: NutrientGoals = NutrientGoals.LABEL): Int = g.pct(m, amount)
 
     fun worth(p: Int) = "about $p% of a day's worth"
+    /** Needs read "of yours" (the person's own target); limits keep "of a day's worth". */
+    fun share(m: Micro, p: Int, g: NutrientGoals) = if (m.limit || !g.personal) worth(p) else "about $p% of yours"
 
     private fun counted(e: FoodEntry) = e.unit != MissedDays.UNIT
 
     /**
      * Today's totals from the foods that have info, and the foods that don't. [known]: nutrients
-     * at least one food today has a number for. The rest are unknown, never 0.
+     * at least one food today has a number for. The rest are unknown, never 0. [kcalKnown] and
+     * [kcal] give coverage by calories. [meals]: how many meals have food.
      */
-    data class Today(val totals: Map<String, Float>, val withInfo: Int, val foods: Int, val noInfo: List<String>, val known: Set<String> = totals.keys)
+    data class Today(
+        val totals: Map<String, Float>, val withInfo: Int, val foods: Int, val noInfo: List<String>,
+        val known: Set<String> = totals.keys, val kcalKnown: Float = 0f, val kcal: Float = 0f, val meals: Int = 0,
+    ) {
+        /** Share of today's kcal from foods with info; 1 when nothing has kcal. */
+        val knownShare: Float get() = if (kcal <= 0f) (if (foods == 0) 0f else withInfo.toFloat() / foods) else kcalKnown / kcal
+    }
 
-    fun today(entries: List<FoodEntry>): Today {
+    /** [multi]: what a multivitamin adds today, when the person added one. */
+    fun today(entries: List<FoodEntry>, multi: Map<String, Float> = emptyMap()): Today {
         val rows = entries.filter(::counted)
         val (info, none) = rows.partition { it.micros.isNotBlank() }
         val maps = info.map { it.microsMap }
-        return Today(Micro.sum(maps), info.size, rows.size, none.map { it.name }.distinct(), maps.flatMap { it.keys }.toSet())
+        val totals = Micro.sum(maps + listOf(multi).filter { it.isNotEmpty() && rows.isNotEmpty() })
+        val known = maps.flatMap { it.keys }.toSet() + if (rows.isNotEmpty()) multi.keys else emptySet()
+        return Today(
+            totals, info.size, rows.size, none.map { it.name }.distinct(), known,
+            info.sumOf { it.kcal.toDouble() }.toFloat(), rows.sumOf { it.kcal.toDouble() }.toFloat(), rows.map { it.meal }.distinct().size,
+        )
     }
 
-    /** "about 45% of a day's worth", or "No info" when no food today has a number for it. */
-    fun value(m: Micro, t: Today): String = if (m.key in t.known) worth(pct(m, t.totals[m.key] ?: 0f)) else NO_INFO
+    /** What the closed card shows. */
+    enum class State { NOTHING, EARLY, LOW_INFO, NORMAL }
+
+    fun state(t: Today, isToday: Boolean, hour: Int): State = when {
+        t.foods == 0 -> State.NOTHING
+        t.knownShare < MIN_KNOWN -> State.LOW_INFO
+        isToday && t.meals < EARLY_MEALS && hour < EARLY_UNTIL_HOUR -> State.EARLY
+        else -> State.NORMAL
+    }
+
+    fun message(s: State): String? = when (s) {
+        State.NOTHING -> "Nothing logged yet today. Nutrients show here once you add food."
+        State.EARLY -> "Your gaps show after 2 meals or after 6 PM."
+        State.LOW_INFO -> "Not enough info yet. Some foods today have no nutrient info, so gaps and tips wait."
+        State.NORMAL -> null
+    }
+
+    /** "Known for 82% of today's food. Chicken wrap: no info." Null with nothing logged. */
+    fun coverage(t: Today, isToday: Boolean = true, early: Boolean = false): String? {
+        if (t.foods == 0) return null
+        val p = (t.knownShare * 100f).roundToInt().coerceIn(0, 100)
+        val whose = if (isToday) "today's food" else "this day's food"
+        val head = "Known for $p% of $whose" + if (early && t.noInfo.isEmpty()) " so far." else "."
+        if (t.noInfo.isEmpty()) return head
+        val names = t.noInfo.map { MealIdeas.shortName(it) }
+        val first = names.first().replaceFirstChar { it.uppercase() }
+        val who = when (names.size) {
+            1 -> first
+            2 -> "$first and ${names[1].lowercase()}"
+            else -> "$first and ${names.size - 1} more"
+        }
+        return "$head $who: no info."
+    }
+
+    /** "about 45% of yours", or "No info" when no food today has a number for it. */
+    fun value(m: Micro, t: Today, g: NutrientGoals = NutrientGoals.LABEL): String {
+        if (m.key !in t.known) return NO_INFO
+        val amount = t.totals[m.key] ?: 0f
+        val words = share(m, g.pct(m, amount), g)
+        return if (g.upper(m)?.let { amount > it } == true) "$words · above the upper limit" else words
+    }
     const val NO_INFO = "No info"
 
     /** "Enough on 3 of 6 days" (1 day, not 1 days). */
     fun ofDays(n: Int, days: Int) = "$n of $days ${if (days == 1) "day" else "days"}"
 
-    /** "Counted from 7 of 9 foods. Chicken wrap and 1 more: no info." */
-    fun coverage(t: Today): String? {
-        if (t.foods == 0) return null
-        if (t.noInfo.isEmpty()) return "Counted from all ${t.foods} foods."
-        val first = MealIdeas.shortName(t.noInfo.first()).replaceFirstChar { it.uppercase() }
-        val rest = t.noInfo.size - 1
-        val who = if (rest == 0) first else "$first and $rest more"
-        return "Counted from ${t.withInfo} of ${t.foods} foods. $who: no info."
-    }
-
     /** The one to reach with the least so far today; null when no food today has any info. */
-    fun least(t: Today): Micro? = if (t.withInfo == 0) null else NEEDS.filter { it.key in t.known }.minByOrNull { (t.totals[it.key] ?: 0f) / it.dv }
+    fun least(t: Today, g: NutrientGoals = NutrientGoals.LABEL): Micro? =
+        if (t.withInfo == 0) null else NEEDS.filter { it.key in t.known }.minByOrNull { (t.totals[it.key] ?: 0f) / g.target(it) }
 
     /** Salt, sugar or saturated fat near a day's worth (about 80% or more). */
-    fun nearLimits(t: Today): List<Pair<Micro, Int>> =
-        LIMITS.mapNotNull { m -> pct(m, t.totals[m.key] ?: 0f).takeIf { it >= 80 }?.let { m to it } }
+    fun nearLimits(t: Today, g: NutrientGoals = NutrientGoals.LABEL): List<Pair<Micro, Int>> =
+        LIMITS.filter { it.key in t.known }.mapNotNull { m -> g.pct(m, t.totals[m.key] ?: 0f).takeIf { it >= 80 }?.let { m to it } }
 
     /** One line in "See all nutrients" for 7 or 30 days. */
     data class Range(val days: Int, val estimated: Int, val enough: Map<Micro, Int>, val over: Map<Micro, Int>, val known: Map<Micro, Int> = emptyMap()) {
@@ -71,23 +124,33 @@ object NutrientsDay {
 
     /**
      * Over [days] days ending [today]: a day counts when it has logged food and no estimate.
-     * Enough = at least a day's worth; over = more than a day's worth (limits).
+     * Enough = at least the person's target; over = more than a day's worth (limits).
+     * [multiSince]: the first day a multivitamin counts, with [multi] what it adds.
      */
-    fun range(entries: List<FoodEntry>, today: Long, days: Int): Range {
+    fun range(
+        entries: List<FoodEntry>, today: Long, days: Int, g: NutrientGoals = NutrientGoals.LABEL,
+        multi: Map<String, Float> = emptyMap(), multiSince: Long? = null,
+    ): Range {
         val byDay = entries.filter { it.day in (today - days + 1)..today }.groupBy { it.day }
         val estimated = byDay.count { (_, r) -> r.any { !counted(it) } }
         val real = byDay.filterValues { r -> r.isNotEmpty() && r.all(::counted) }
-        val totals = real.values.map { r -> Micro.sum(r.map { it.microsMap }) }
-        val enough = NEEDS.associateWith { m -> totals.count { (it[m.key] ?: 0f) >= m.dv } }
-        val over = LIMITS.associateWith { m -> totals.count { (it[m.key] ?: 0f) > m.dv } }
+        val totals = real.map { (d, r) ->
+            val maps = r.map { it.microsMap }.filter { it.isNotEmpty() }
+            Micro.sum(if (multiSince != null && d >= multiSince && multi.isNotEmpty()) maps + listOf(multi) else maps)
+        }
+        val enough = NEEDS.associateWith { m -> totals.count { (it[m.key] ?: 0f) >= g.target(m) } }
+        val over = LIMITS.associateWith { m -> totals.count { (it[m.key] ?: 0f) > g.target(m) } }
         val known = (NEEDS + LIMITS).associateWith { m -> totals.count { m.key in it } }
         return Range(real.size, estimated, enough, over, known)
     }
 
-    fun footer(estimated: Int): String = "From Health Canada daily values." + when (estimated) {
-        0 -> ""
-        1 -> " 1 estimated day (≈) is left out of the counts."
-        else -> " $estimated estimated days (≈) are left out of the counts."
+    fun footer(estimated: Int, g: NutrientGoals = NutrientGoals.LABEL): String {
+        val head = if (g.personal) "Targets: Health Canada, for your age and sex." else "Targets: Health Canada daily values."
+        return head + when (estimated) {
+            0 -> ""
+            1 -> " 1 estimated day (≈) and days not logged are left out."
+            else -> " $estimated estimated days (≈) and days not logged are left out."
+        }
     }
 
     /** A tip: one of the person's own foods at their usual amount. */
@@ -98,16 +161,19 @@ object NutrientsDay {
      * the most, fits [kcalLeft], and keeps salt, sugar and saturated fat under a day's worth.
      * Skips anything in [skip] (logged in the last few hours). Null when none fits.
      */
-    fun tip(m: Micro, t: Today, foods: List<Pair<FoodItem, Float>>, kcalLeft: Float, skip: Set<String> = emptySet()): Tip? =
+    fun tip(
+        m: Micro, t: Today, foods: List<Pair<FoodItem, Float>>, kcalLeft: Float, skip: Set<String> = emptySet(),
+        g: NutrientGoals = NutrientGoals.LABEL,
+    ): Tip? =
         foods.asSequence()
             .filter { (f, _) -> f.key !in skip && (f.micros[m.key] ?: 0f) > 0f }
             .mapNotNull { (f, amount) ->
                 val adds = Micro.forAmount(f, amount)
                 val kcal = f.kcalFor(Portions.weight(f, amount))
                 if (kcal > kcalLeft) return@mapNotNull null
-                val pushes = LIMITS.any { l -> (t.totals[l.key] ?: 0f) + (adds[l.key] ?: 0f) > l.dv }
+                val pushes = LIMITS.any { l -> (t.totals[l.key] ?: 0f) + (adds[l.key] ?: 0f) > g.target(l) }
                 if (pushes) return@mapNotNull null
-                val p = pct(m, adds[m.key] ?: 0f)
+                val p = g.pct(m, adds[m.key] ?: 0f)
                 if (p < 5) null else Tip(f, amount, amountLabel(f, amount), p, m)
             }
             .maxWithOrNull(compareBy<Tip> { it.adds }.thenBy { it.food.name })

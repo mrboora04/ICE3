@@ -312,6 +312,16 @@ fun PremiumCard(modifier: Modifier = Modifier) {
             }
             androidx.compose.material3.Switch(on, { com.mrboora.plate.data.Premium.set(context, it) })
         }
+        val hidden by com.mrboora.plate.data.NutrientsShown.hidden
+        if (!on && hidden) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Nutrients card on Today", style = MaterialTheme.typography.bodyLarge)
+                    Text("Hidden. Turn on to show it again.", style = MaterialTheme.typography.bodySmall, color = Plate.colors.muted)
+                }
+                androidx.compose.material3.Switch(false, { com.mrboora.plate.data.NutrientsShown.set(context, !it) })
+            }
+        }
     }
 }
 
