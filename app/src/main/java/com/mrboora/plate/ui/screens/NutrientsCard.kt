@@ -95,7 +95,11 @@ fun NutrientsCard(
         Text("From your food ${if (isToday) "today" else "this day"}$at", style = MaterialTheme.typography.bodyMedium, color = c.muted)
         least?.let { m ->
             Column(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}) {
-                Text(NutrientsDay.name(m) + if (m == Micro.VIT_D) "  ·  from food only" else "", style = MaterialTheme.typography.titleMedium)
+                FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(NutrientsDay.name(m), style = MaterialTheme.typography.titleMedium)
+                    if (m == Micro.VIT_D) Text("from food only", style = MaterialTheme.typography.bodySmall, color = c.muted,
+                        modifier = Modifier.align(Alignment.CenterVertically))
+                }
                 Text(NutrientsDay.value(m, t, goals) + if (isToday) " so far" else "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
             }
         }
@@ -134,7 +138,7 @@ fun NutrientsCard(
             Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 10.dp))
         }
         if (open && canOpen) {
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Today", "7 days", "30 days").forEachIndexed { i, label ->
                     FilterChip(range == i, { range = i }, { Text(label) }, Modifier.heightIn(min = 48.dp))
                 }

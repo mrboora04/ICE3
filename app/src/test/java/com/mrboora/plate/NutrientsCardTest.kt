@@ -27,6 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Renders the Nutrients card closed and open to docs/screenshots/review/ for the design check. */
 @RunWith(RobolectricTestRunner::class)
@@ -82,11 +84,32 @@ class NutrientsCardTest {
         save("nutrients_closed")
         rule.onNodeWithText("See all nutrients").performClick()
         save("nutrients_open")
-        rule.onNodeWithText("Set").performClick()
-        rule.onNodeWithText("Nut allergy").performClick()
-        save("nutrients_avoid")
         rule.onNodeWithText("7 days").performClick()
         save("nutrients_7_days")
+    }
+
+    /** Foods I don't eat, open with Nut allergy and Other allergy picked (taller window: the card is long). */
+    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    @Test fun foodsIDontEat() {
+        rule.setContent {
+            var avoid by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
+            val h = NutrientHooks(
+                range = { d, g -> NutrientsDay.range(entries, 20_000L, d, g) },
+                tip = { m, t, left, g -> NutrientsDay.tip(m, t, listOf(milk to 250f), left, g = g) },
+                onAddTip = {}, avoid = avoid, onAvoid = { avoid = it }, hour = { 20 },
+            )
+            PlateTheme {
+                Box(Modifier.fillMaxSize().background(Plate.colors.ground).padding(16.dp_)) {
+                    NutrientsCard(entries, isToday = true, kcalLeft = 700f, goals = goals, hooks = h)
+                }
+            }
+        }
+        rule.onNodeWithText("See all nutrients").performClick()
+        rule.onNodeWithText("Set").performClick()
+        rule.onNodeWithText("Nut allergy").performClick()
+        rule.onNodeWithText("Other allergy").performClick()
+        rule.onNodeWithText("Sesame").performClick()
+        save("nutrients_avoid")
     }
 
     @Test fun early() { show(entries.take(1), hooks(hour = 9)); save("nutrients_early") }
