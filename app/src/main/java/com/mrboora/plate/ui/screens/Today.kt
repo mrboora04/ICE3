@@ -134,6 +134,8 @@ fun TodayScreen(
     onMove: (FoodEntry, Meal) -> Unit = { _, _ -> },
     /** "Add another" on a logged food: the same food and amount again. */
     onDuplicate: (FoodEntry) -> Unit = {},
+    /** The Nutrients card under the meals (premium); empty to leave it out. */
+    nutrients: @Composable () -> Unit = {},
 ) {
     val c = Plate.colors
     val eaten = entries.sumOf { it.kcal.toDouble() }.toFloat()
@@ -191,6 +193,7 @@ fun TodayScreen(
         item(key = "meals") {
             MealsCard(entries, { onAdd(Meal.forNow()) }, onDelete, onAddPortion, onSetAmount, Modifier.padding(horizontal = 16.dp), onSetEstimate, foodFor, onMove, onDuplicate)
         }
+        item(key = "nutrients") { nutrients() }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }

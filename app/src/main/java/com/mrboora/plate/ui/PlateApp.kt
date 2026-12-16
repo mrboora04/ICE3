@@ -408,6 +408,20 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                     onSetEstimate = vm::setEstimateKcal,
                     foodFor = vm::foodFor,
                     onMove = { e, m -> vm.moveEntry(e, m) },
+                    nutrients = {
+                        if (com.mrboora.plate.data.Premium.on.value) {
+                            val hooks = remember(vm) {
+                                com.mrboora.plate.ui.screens.NutrientHooks(vm::nutrientRange, vm::nutrientTip) { tip ->
+                                    vm.addEntry(Meal.forNow(), tip.food, tip.amount)
+                                }
+                            }
+                            val eaten = entries.filter { it.unit != com.mrboora.plate.data.MissedDays.UNIT }.sumOf { it.kcal.toDouble() }.toFloat()
+                            com.mrboora.plate.ui.screens.NutrientsCard(
+                                entries, day == PlateViewModel.today(), targets.kcal - eaten, hooks,
+                                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    },
                     selfie = {
                         val has = day in selfieDays
                         // Past days only show a card when there's a photo, to keep old diaries tidy.

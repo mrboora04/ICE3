@@ -576,6 +576,32 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         com.mrboora.plate.data.AddHabit.iconFor(dao.entriesIn(t - com.mrboora.plate.data.AddHabit.DAYS, t), hour)
     }
 
+    /** "See all nutrients" for 7 or 30 days ending today (board NutriLite). */
+    suspend fun nutrientRange(days: Int): com.mrboora.plate.data.NutrientsDay.Range = withContext(Dispatchers.Default) {
+        val t = today()
+        com.mrboora.plate.data.NutrientsDay.range(dao.entriesIn(t - days + 1, t), t, days)
+    }
+
+    /**
+     * One tip from the person's own foods at their usual amount for [m], kept the same all day
+     * while it still fits (nutrition rule, Dec 6).
+     */
+    suspend fun nutrientTip(m: com.mrboora.plate.data.Micro, t: com.mrboora.plate.data.NutrientsDay.Today, kcalLeft: Float): com.mrboora.plate.data.NutrientsDay.Tip? = withContext(Dispatchers.Default) {
+        val N = com.mrboora.plate.data.NutrientsDay
+        val now = System.currentTimeMillis()
+        val day = today()
+        val recent = dao.entriesIn(day - 1, day).filter { now - it.createdAt < 3 * 3_600_000L }.map { "${it.name.trim().lowercase()}|${it.brand.trim().lowercase()}" }.toSet()
+        val foods = dao.allSaved().map { it.toItem() }.filter { it.micros.isNotEmpty() }.map { f ->
+            f to (dao.lastOf(f.name, f.brand)?.takeIf { it.grams > 0f }?.grams ?: com.mrboora.plate.data.Portions.usual(f).second)
+        }
+        val prefs = getApplication<android.app.Application>().getSharedPreferences("plate_nutrients", android.content.Context.MODE_PRIVATE)
+        val kept = prefs.getString("tip", "").orEmpty().split('\t')
+        if (kept.size == 3 && kept[0] == day.toString() && kept[1] == m.key) {
+            foods.firstOrNull { it.first.key == kept[2] }?.let { one -> N.tip(m, t, listOf(one), kcalLeft)?.let { return@withContext it } }
+        }
+        N.tip(m, t, foods, kcalLeft, recent)?.also { prefs.edit().putString("tip", "$day\t${m.key}\t${it.food.key}").apply() }
+    }
+
     /** Saves the person's edit to one favourite (prefs only; the log doesn't change). */
     fun saveFavourite(key: String, edit: com.mrboora.plate.data.Favourites.Edit) {
         val F = com.mrboora.plate.data.Favourites
