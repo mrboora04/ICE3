@@ -367,6 +367,12 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         dao.saveFood(food.toSaved(custom = true))
     }
 
+    /** A food copied from a label, saved with its barcode so the next scan finds it. */
+    fun createFromLabel(food: FoodItem, barcode: String) = viewModelScope.launch {
+        dao.saveFood(food.toSaved(custom = true))
+        com.mrboora.plate.data.Barcodes.remember(getApplication(), barcode, food.key)
+    }
+
     // ---- Make-it-yourself (shake builder) ----
 
     /** The builder's ingredients by exact Health Canada name, with mixed berries and water worked out. */
@@ -603,7 +609,10 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun searchOnline(query: String): Result<List<FoodItem>> = runCatching { com.mrboora.plate.data.OnlineFoods.search(query, _country.value) }
 
-    suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching { OpenFoodFacts.barcode(code) }
+    suspend fun lookupBarcode(code: String): Result<FoodItem?> = runCatching {
+        // Your own food from the label first, then Open Food Facts.
+        com.mrboora.plate.data.Barcodes.keyFor(getApplication(), code)?.let { k -> dao.savedFood(k)?.let(::current) } ?: OpenFoodFacts.barcode(code)
+    }
 
     fun resetAll() = viewModelScope.launch {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

@@ -33,6 +33,7 @@ object Sources {
      * "Your recipe", and "Plate's estimate" only for real guesses.
      */
     fun numbersLine(food: FoodItem): String? = when {
+        food.origin == "Label" -> "From the label"
         food.source == FoodItem.Source.CUSTOM -> "Your recipe"
         food.isEstimate || food.origin == PLATE -> "Plate's estimate"
         food.origin == MENU -> "From the restaurant's menu"
@@ -50,6 +51,7 @@ object Sources {
 
     /** The grey line under a search row. */
     fun line(food: FoodItem): String? = when {
+        food.origin == "Label" -> "From the label · added by you"
         food.source == FoodItem.Source.CUSTOM -> "Made by you"
         food.origin == "Open Food Facts" -> "From the label · Open Food Facts"
         else -> measuredBy(food)

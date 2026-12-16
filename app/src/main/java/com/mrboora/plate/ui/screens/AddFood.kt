@@ -118,6 +118,8 @@ import kotlin.math.roundToInt
 private val tab = TextStyle(fontFeatureSettings = TABULAR)
 
 /** "How much did you have?" help for homemade dishes, given by the add screen to its amount sheet. */
+val LocalLabelSave = androidx.compose.runtime.compositionLocalOf<((FoodItem, String) -> Unit)?> { null }
+
 /** Set when the add screen stays open after adding and offers Undo (Design 1.2 audit, Dec 15). */
 val LocalUndo = androidx.compose.runtime.compositionLocalOf<((Long) -> Unit)?> { null }
 
@@ -172,11 +174,14 @@ fun AddFoodScreen(
     ideaHooks: IdeaHooks? = null,
     /** Undo on the snackbar after adding: removes what was added since that time. */
     onUndoSince: ((Long) -> Unit)? = null,
+    /** "Not found yet": a food copied from the label, kept with its barcode. */
+    onCreateFromLabel: ((FoodItem, String) -> Unit)? = null,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalCountry provides country,
         LocalIdeas provides ideaHooks,
         LocalUndo provides onUndoSince,
+        LocalLabelSave provides onCreateFromLabel,
         LocalRecentKeys provides recent.take(30).map { it.key }.toSet(),
         LocalHomemade provides homemadeHelp?.let { h -> val forMeal: suspend (FoodItem) -> com.mrboora.plate.data.HomemadeHelp = { f -> h(f, meal) }; forMeal },
     ) {
@@ -321,6 +326,8 @@ private fun AddFoodBody(
     var pickedAmount by remember { mutableStateOf<Float?>(null) }
     var showBarcode by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    // The barcode that wasn't found: Create opens the label form with it.
+    var unknownCode by remember { mutableStateOf<String?>(null) }
     var suggestion by remember { mutableStateOf<String?>(null) }
     var showRequest by remember { mutableStateOf(false) }
     var scanMsg by remember { mutableStateOf<String?>(null) } // "loading" while looking up a scanned code
@@ -332,7 +339,7 @@ private fun AddFoodBody(
             lookupBarcode(code).fold(
                 onSuccess = { found ->
                     if (found != null) { scanMsg = null; picked = found }
-                    else scanMsg = "Barcode $code isn't in Open Food Facts yet. Tap Create to add it yourself."
+                    else { unknownCode = code; scanMsg = "Barcode $code isn't in Open Food Facts yet. Tap Create to add it yourself." }
                 },
                 onFailure = { scanMsg = "Couldn't look up barcode $code. Check your connection." },
             )
@@ -543,6 +550,7 @@ private fun AddFoodBody(
                             Text(msg, style = MaterialTheme.typography.bodyMedium)
                             Row {
                                 TextButton({ scanMsg = null; showCreate = true }) { Text("Create") }
+                                // (with a code: the label form below, not the restaurant form)
                                 TextButton({ scanMsg = null; showBarcode = true }) { Text("Type the number") }
                                 TextButton({ scanMsg = null }) { Text("Dismiss") }
                             }
@@ -836,7 +844,15 @@ private fun AddFoodBody(
             }
         }
     }
-    if (showCreate) {
+    val labelSave = LocalLabelSave.current
+    val code = unknownCode
+    if (showCreate && code != null && labelSave != null) {
+        LabelFormScreen(code, onDismiss = { showCreate = false; unknownCode = null }) { food ->
+            showCreate = false; unknownCode = null
+            labelSave(food, code)
+            pickedFrom = null; pickedAmount = food.servingG; picked = food
+        }
+    } else if (showCreate) {
         CreateFoodDialog(initialName = query, onDismiss = { showCreate = false }) { food ->
             showCreate = false
             onCreate(food)

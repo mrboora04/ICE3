@@ -36,3 +36,17 @@ class DishPackTest {
         assertTrue(t.portion().isEstimate)
     }
 }
+
+/** "Not found yet": a label copied by hand becomes a per-100 g food, and the barcode is one code however it was typed. */
+class LabelFormTest {
+    @Test
+    fun ricePuddingLabel() {
+        val f = com.mrboora.plate.data.Barcodes.fromLabel("Rice pudding", "Hans Dairy", 125f, false, 190f, 8f, 30f, 4.5f, null)
+        org.junit.Assert.assertEquals(152f, f.kcal100, 0.1f)
+        org.junit.Assert.assertEquals(190f, f.kcalFor(125f), 0.1f)
+        org.junit.Assert.assertTrue(f.micros.isEmpty())
+        org.junit.Assert.assertEquals(
+            com.mrboora.plate.data.Barcodes.normal("062067376191"), com.mrboora.plate.data.Barcodes.normal("0062067376191"),
+        )
+    }
+}
