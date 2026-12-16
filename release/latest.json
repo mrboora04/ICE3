@@ -1,11 +1,11 @@
 {
-  "versionCode": 76,
-  "versionName": "2.16.2",
+  "versionCode": 77,
+  "versionName": "2.16.3",
   "notes": [
-    "Homemade dishes: \"How much did you have?\" (last time, your bowl, fits your day)",
-    "My bowl: name your katori once, it shows on dal, sabji, rice and curd",
-    "Beer before root beer, and safer in-app updates"
+    "Not sure what to make? Ideas from what you cook, leftovers first, sized to your day",
+    "Adding stays on the list with Undo; your favourites in one tap; beer by brand with can sizes",
+    "Calm Progress days, a clearer date row, and a label form for barcodes Plate doesn't know"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
-  "sha256": "a20749b3dfa5cae96acf6214af14d5f958994fb722823d0b56e27882c89c3a7e"
+  "sha256": "9bf5268bf229060aa9b46481678179bd179aa293e4de9ac78f3004e1646600d5"
 }
