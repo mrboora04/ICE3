@@ -120,6 +120,10 @@ private val tab = TextStyle(fontFeatureSettings = TABULAR)
 /** "How much did you have?" help for homemade dishes, given by the add screen to its amount sheet. */
 val LocalLabelSave = androidx.compose.runtime.compositionLocalOf<((FoodItem, String) -> Unit)?> { null }
 
+/** Beers from Plate's beer list get the can sheet (premium). */
+private fun isBeerSheet(food: FoodItem): Boolean =
+    com.mrboora.plate.data.Premium.on.value && com.mrboora.plate.data.BeerList.abvOf(food) != null && com.mrboora.plate.data.BeerList.choices(food) != null
+
 /** Set when the add screen stays open after adding and offers Undo (Design 1.2 audit, Dec 15). */
 val LocalUndo = androidx.compose.runtime.compositionLocalOf<((Long) -> Unit)?> { null }
 
@@ -470,7 +474,7 @@ private fun AddFoodBody(
         label = "food page",
     ) { open ->
     CompositionLocalProvider(LocalShared provides SharedScopes(this@SharedTransitionLayout, this@AnimatedContent)) {
-    if (open != null) {
+    if (open != null && !isBeerSheet(open)) {
         FoodPage(
             open, pickedFrom, onBack = { picked = null; pickedAmount = null },
             // Only dishes have parts to change (Dec 10 words).
@@ -842,6 +846,15 @@ private fun AddFoodBody(
                 if (yours != null) have = yours to Triple(restaurant, item, details)
                 else onRequest(restaurant, item, details)
             }
+        }
+    }
+    // A beer from the list opens the can sheet over the list (Sheet board) instead of the food page.
+    picked?.takeIf(::isBeerSheet)?.let { beer ->
+        BeerSheet(beer, onDismiss = { picked = null }) { ml ->
+            val since = System.currentTimeMillis()
+            onAdd(beer, ml)
+            picked = null
+            added(beer.name, since)
         }
     }
     val labelSave = LocalLabelSave.current

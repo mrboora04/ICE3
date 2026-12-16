@@ -13,7 +13,7 @@ class BeerList(private val context: Context) {
     fun all(): List<Beer> = rows ?: synchronized(this) {
         rows ?: context.assets.open(FILE).bufferedReader().useLines { lines -> parse(lines.drop(1)) }.also { r ->
             rows = r
-            r.forEach { strength[it.food.key] = it.abv }
+            r.forEach { strength[it.food.key] = it.abv; sizes[it.food.key] = it.sizesMl to it.defaultMl }
         }
     }
 
@@ -34,6 +34,19 @@ class BeerList(private val context: Context) {
         /** Strength by food key, for the "6%" on a search row; filled when the list loads. */
         private val strength = java.util.concurrent.ConcurrentHashMap<String, Float>()
         fun abvOf(food: FoodItem): Float? = strength[food.key]
+        private val sizes = java.util.concurrent.ConcurrentHashMap<String, Pair<List<Int>, Int>>()
+
+        /**
+         * The two sizes the sheet offers first (Sheet board): the one you had last time (else the
+         * row's default) and the next common size; the rest go under "Other size".
+         */
+        fun choices(food: FoodItem, lastMl: Int? = null): Pair<List<Int>, List<Int>>? {
+            val (all, default) = sizes[food.key] ?: return null
+            val first = lastMl?.takeIf { it in all } ?: default
+            val second = listOf(473, 355, 341, 740, 500, 330).firstOrNull { it in all && it != first } ?: all.firstOrNull { it != first }
+            val two = listOfNotNull(first, second).sorted()
+            return two to all.filter { it !in two }.sorted()
+        }
 
         /** "6%", "4.7%". */
         fun abvText(abv: Float): String = (if (abv % 1f == 0f) abv.toInt().toString() else "%.1f".format(java.util.Locale.US, abv)) + "%"
