@@ -75,14 +75,15 @@ fun NutrientsCard(
     val hour = remember(entries) { hooks.hour() }
     val state = NutrientsDay.state(t, isToday, hour)
     val normal = state == NutrientsDay.State.NORMAL
-    val least = if (normal) NutrientsDay.least(t, goals) else null
+    val veg = "vegetarian" in hooks.avoid || "vegan" in hooks.avoid
+    // The gap uses the same rule as the short list: lowest of the 8, with 60% info, under target.
+    val least = if (normal) NutrientsDay.lowest(t, goals, veg).firstOrNull() else null
     var open by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableStateOf(0) }
     var added by rememberSaveable { mutableStateOf<String?>(null) }
     var avoidOpen by rememberSaveable { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     val early = state == NutrientsDay.State.EARLY
-    val veg = "vegetarian" in hooks.avoid || "vegan" in hooks.avoid
     // Picked when the card opens, so the list doesn't reshuffle while it's open.
     val shortNeeds = remember(open) { if (early) NutrientsDay.EARLY_SET else NutrientsDay.lowest(t, goals, veg) }
     val shortLimit = remember(open) { NutrientsDay.topLimit(t, goals) }
@@ -172,6 +173,10 @@ fun NutrientsCard(
                     // Short view (Boora's OK, Dec 17): up to 3 lowest, and one limit only when near it.
                     Section(if (early) "So far today" else "Lowest today")
                     shortNeeds.forEach { m -> Line(NutrientsDay.name(m), goals.targetLine(m), needWords(m)) }
+                    if (shortNeeds.isEmpty()) Text(
+                        "Not enough info for a short list yet. Show all has what's known.",
+                        style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 6.dp),
+                    )
                     shortLimit?.let { m ->
                         Section("Keep under")
                         Line(NutrientsDay.name(m), goals.targetLine(m), limitWords(m))

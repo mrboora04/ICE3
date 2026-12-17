@@ -41,10 +41,10 @@ class NutrientsCardTest {
         FoodEntry(day = 20_000L, meal = Meal.LUNCH, name = name, brand = "", grams = 100f, kcal = 300f, protein = 0f, carbs = 0f, fat = 0f, micros = micros)
 
     private val entries = listOf(
-        e("Dal (lentil curry)", "fibre=8;iron=4;calcium=60;vitD=0;potassium=600;magnesium=80;folate=180;sodium=900"),
-        e("Roti / chapati", "fibre=4;iron=2;sodium=500;magnesium=40"),
-        e("Coffee with sugar, milk 3.25%", "calcium=120;vitD=1;sugars=12;satfat=3;vitB12=0.4"),
-        e("Chicken wrap", "").copy(kcal = 200f), e("Samosa", "").copy(kcal = 200f),
+        e("Dal (lentil curry)", "fibre=8;iron=4;calcium=60;vitD=0;potassium=600;magnesium=80;folate=180;vitB12=0.5;sodium=900"),
+        e("Roti / chapati", "fibre=4;iron=2;calcium=20;vitD=0;potassium=100;magnesium=40;folate=40;vitB12=0;sodium=500"),
+        e("Coffee with sugar, milk 3.25%", "fibre=0;iron=0.1;calcium=120;vitD=1;potassium=150;magnesium=10;folate=5;vitB12=0.4;sugars=12;satfat=3"),
+        e("Chicken wrap", "").copy(kcal = 100f), e("Samosa", "").copy(kcal = 100f),
     )
     private val milk = FoodItem("Milk, 3.25%", "", 60f, 3f, 5f, 3f, 250f, drink = true, micros = mapOf("vitD" to 1.9f, "calcium" to 113f))
     private val goals = NutrientGoals.forPerson(
@@ -112,6 +112,13 @@ class NutrientsCardTest {
         rule.onNodeWithText("Other allergy").performClick()
         rule.onNodeWithText("Sesame").performClick()
         save("nutrients_avoid")
+    }
+
+    /** Few foods with info: no single nutrient has 60%, so the short list says so. */
+    @Test fun shortListEmpty() {
+        show(listOf(e("Dal", "fibre=8;iron=4"), e("Chicken wrap", "").copy(kcal = 500f), e("Samosa", "").copy(kcal = 400f)).map { it.copy(meal = Meal.LUNCH) } +
+            listOf(e("Tea", "calcium=20").copy(meal = Meal.DINNER)), hooks())
+        rule.onNodeWithText("See nutrients").performClick(); save("nutrients_short_empty")
     }
 
     @Test fun early() {
