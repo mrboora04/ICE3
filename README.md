@@ -5,11 +5,11 @@
 Built for Canadian foods and restaurants, plus the home food that actually gets eaten: dal, sabzi, roti meals, chai, shakes, and leftovers.
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/mrboora04/ICE3/main/release/Plate.apk"><img src="https://img.shields.io/badge/Download_Plate_for_Android-brightgreen?logo=android&style=for-the-badge" width="720" alt="Download Plate for Android"></a>
+  <a href="https://raw.githubusercontent.com/mrboora04/Plate/main/release/Plate.apk"><img src="https://img.shields.io/badge/Download_Plate_for_Android-brightgreen?logo=android&style=for-the-badge" width="720" alt="Download Plate for Android"></a>
 </p>
 
 <p align="center">
-  Android 8.0+ · Works offline · Light and dark themes · <a href="https://mrboora04.github.io/ICE3/">Share page</a>
+  Android 8.0+ · Works offline · Light and dark themes · <a href="https://mrboora04.github.io/Plate/">Share page</a>
 </p>
 
 <p>
@@ -43,16 +43,31 @@ Built for Canadian foods and restaurants, plus the home food that actually gets 
 
 ## Install
 
-1. Tap the download button above to get `Plate.apk`.
-2. Open it and allow install from unknown sources. Android 8.0+.
+Plate is not on the Play Store yet, so Android will warn you — that warning appears for every app installed outside a store, not just Plate.
 
-Plate checks for new versions itself: when one is out, the Today screen shows what's new and an **Update** button. The installer file is deleted automatically after the update; older Plate installers in Downloads can be removed from Profile → Clean up old Plate installers.
+1. Tap the download button above to get `Plate.apk` (Android 8.0+). It comes from this repository, and the app's source code is here to read.
+2. Open the file. If Android asks, allow your browser or Files app to install unknown apps, then tap **Install**. Play Protect may ask you to confirm — choose **Install anyway** only if you downloaded Plate from this page.
+3. Updates keep your diary: Plate checks this repository for a new version, verifies the download's SHA-256 before installing, and Android asks you to confirm every update. The installer file is deleted automatically after the update; older Plate installers in Downloads can be removed from Profile → Clean up old Plate installers.
+
+Why Plate asks for permissions: **internet** for online food search, barcode lookup, menu and update checks; **notifications** to tell you when a requested food is added or an update is ready; **install packages** only to install Plate's own updates, with Android asking you each time. See [PRIVACY.md](PRIVACY.md).
+
+## Test Plate in 5 minutes
+
+New tester? This is the whole ask:
+
+1. Install Plate (above) and set your goal — about a minute.
+2. Log one restaurant item from a Canadian menu.
+3. Log one homemade dish (try a builder: chai, roti meal, or shake).
+4. Scan one barcode from your kitchen.
+5. Tell us what confused you: open a [bug report](../../issues/new?template=bug_report.yml) with your phone model, Android version, and Plate version (Profile screen), or email [booraparth@muse.ai](mailto:booraparth@muse.ai?subject=Plate%20feedback).
+
+Screenshots above are from the current release; features in testing may look slightly different.
 
 ## Privacy
 
 - No account. Your diary, weight, water, and workouts stay on your phone.
 - Selfie-of-the-day photos never leave your phone and are left out of backups.
-- Plate works offline. The network is used for things you ask for, like checking for an update or sending a food request.
+- Plate works offline. The network is used for online food search and barcode lookup, menu and update checks, and food requests you choose to send. Full details: [PRIVACY.md](PRIVACY.md).
 
 ## Request a food or restaurant
 
