@@ -67,7 +67,6 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     fun noticeShown() { _notice.value = null }
 
     init {
-        refreshSteps()
         val freed = com.mrboora.plate.data.AppUpdates.cleanUpInstalled(getApplication())
         if (freed > 0) _notice.value = "Updated. Removed the old installer (%.0f MB freed)".format(freed / 1_048_576.0)
         viewModelScope.launch { _update.value = com.mrboora.plate.data.AppUpdates.check(getApplication()) }
@@ -244,6 +243,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     /** "Burn from your real week" (premium): the person's two day types and their steps, if on. */
     private val _weekBurn = MutableStateFlow(com.mrboora.plate.data.WeekBurn.load(app))
     private val _steps = MutableStateFlow<com.mrboora.plate.data.HealthSteps.Read?>(null)
+    // Runs here, after both exist: called from the first init it crashed on opening (2.16.6).
+    init { refreshSteps() }
     val weekBurn: StateFlow<com.mrboora.plate.data.WeekBurn.Setup> = _weekBurn
 
     fun saveWeekBurn(s: com.mrboora.plate.data.WeekBurn.Setup) {
