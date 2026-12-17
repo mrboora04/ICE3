@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
  */
 object MenuUpdates {
     const val URL_MENUS =
-        "https://raw.githubusercontent.com/mrboora04/ICE3/main/app/src/main/assets/canada_restaurants.csv"
+        "https://raw.githubusercontent.com/mrboora04/Plate/main/app/src/main/assets/canada_restaurants.csv"
     const val FILE = "canada_restaurants.csv"
     private const val CHANNEL = "menu_updates"
 

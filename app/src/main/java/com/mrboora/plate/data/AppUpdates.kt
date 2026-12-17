@@ -42,7 +42,7 @@ data class UpdateInfo(
  * Test builds read the test branch's latest.json, so updates can be tried before a release.
  */
 object AppUpdates {
-    val URL_LATEST = "https://raw.githubusercontent.com/mrboora04/ICE3/${com.mrboora.plate.BuildConfig.UPDATE_BRANCH}/release/latest.json"
+    val URL_LATEST = "https://raw.githubusercontent.com/mrboora04/Plate/${com.mrboora.plate.BuildConfig.UPDATE_BRANCH}/release/latest.json"
     private const val CHANNEL = "app_updates"
     private const val PREFS = "plate_updates"
 
@@ -56,7 +56,10 @@ object AppUpdates {
         val notes = o.optJSONArray("notes")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         val apk = o.getString("apk")
         // Only ever download from this repository over HTTPS.
-        require(apk.startsWith("https://raw.githubusercontent.com/mrboora04/ICE3/") || apk.startsWith("https://github.com/mrboora04/ICE3/"))
+        // The repo was renamed ICE3 -> Plate. Old phones are sent the old address until every phone checks both.
+        require(listOf("ICE3", "Plate").any { r ->
+            apk.startsWith("https://raw.githubusercontent.com/mrboora04/$r/") || apk.startsWith("https://github.com/mrboora04/$r/")
+        })
         UpdateInfo(o.getLong("versionCode"), o.getString("versionName"), notes, apk, o.optString("sha256"))
     }.getOrNull()
 
