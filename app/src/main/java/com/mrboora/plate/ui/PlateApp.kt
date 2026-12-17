@@ -511,6 +511,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                             onAddWorkout = vm::addWorkout, onDeleteWorkout = vm::deleteWorkout,
                             modifier = Modifier.padding(horizontal = 16.dp),
                             history = history, workoutsByDay = workoutsByDay, levelFor = levelFor,
+                            dayOffToday = weekSetup.isDayOff(java.time.LocalDate.ofEpochDay(PlateViewModel.today()).dayOfWeek),
                         )
                     },
                     extra = {

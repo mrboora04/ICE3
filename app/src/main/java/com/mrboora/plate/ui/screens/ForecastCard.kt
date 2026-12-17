@@ -96,6 +96,8 @@ fun ForecastCard(
      * Null = resting × 1.2 plus logged workouts, as before.
      */
     levelFor: ((Long) -> Float)? = null,
+    /** Week mode only: today is one of the person's days off (words on line 3). */
+    dayOffToday: Boolean = false,
 ) {
     val c = Plate.colors
     val u = LocalUnits.current
@@ -181,10 +183,10 @@ fun ForecastCard(
                 )
             }
             MenuLine("2. Water, no calories", u.volumeNumber(waterMl), unit = u.volume.label.uppercase(), nameStyle = label, numberStyle = num, numberColor = c.water)
-            MenuLine(if (week) "3. Resting + your usual day today" else "3. Resting + daily life", "%,d".format(daily.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num)
+            MenuLine(if (week) "3. Resting + a normal ${if (dayOffToday) "day off" else "weekday"}" else "3. Resting + daily life", "%,d".format(daily.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num)
             MenuLine(
-                if (week) "4. Workouts, already in your week" else if (b.todayOnly) "4. Workouts" else "4. Workouts, a day on average",
-                if (week) "+0" else "+%,d".format(workoutKcal.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num,
+                if (week) "4. Workouts · counted in your week" else if (b.todayOnly) "4. Workouts" else "4. Workouts, a day on average",
+                if (week) "" else "+%,d".format(workoutKcal.roundToInt()), unit = if (week) "" else "KCAL", nameStyle = label, numberStyle = num,
             )
             workouts.forEach { w ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
