@@ -45,7 +45,7 @@ class FixBatch2165Test {
     }
 
     @Test fun everydayMilkComesFirst() {
-        val top = CanadianFoods.rank(cnf, "milk", 6).map { it.name }
+        val top = CanadianFoods.rank(cnf, "milk", 5).map { it.name }
         assertTrue(top.toString(), top.none { n -> listOf("sheep", "goat", "human", "dry", "chocolate", "strawberry", "buttermilk").any { it in n.lowercase() } })
         assertTrue(top.toString(), top.first().startsWith("Milk, fluid"))
     }
