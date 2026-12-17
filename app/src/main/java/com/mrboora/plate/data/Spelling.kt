@@ -19,6 +19,20 @@ object Spelling {
         return out.take(max)
     }
 
+    /**
+     * Foods that have the words as typed, or as a spelling twin ("daal" → dal, dhal), before foods
+     * found only by a one-letter-off guess (2.16.5 test: "daal" put "Apple Turnovers Deal" above every dal).
+     * Keeps the order otherwise.
+     */
+    fun exactFirst(foods: List<FoodItem>, variants: List<String>): List<FoodItem> {
+        val termSets = variants.map { v -> v.lowercase().replace("'", "").split(' ', ',').filter { it.length > 1 } }.filter { it.isNotEmpty() }
+        if (termSets.isEmpty()) return foods
+        return foods.sortedBy { f ->
+            val hay = "${f.brand} ${f.name}".lowercase().replace("'", "")
+            if (termSets.any { ts -> ts.all { containsTerm(hay, it) } }) 0 else 1
+        }
+    }
+
     fun parseTwins(lines: List<String>): List<List<String>> =
         lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
             .map { l -> l.split('|').map { it.trim().lowercase() }.filter { it.isNotEmpty() } }.filter { it.size > 1 }

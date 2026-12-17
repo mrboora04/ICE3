@@ -95,7 +95,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A corrected query for typos ("osmaos" -> "osmows"), or null if the words are already known. */
     suspend fun didYouMean(query: String): String? = withContext(Dispatchers.Default) {
-        val v = vocab ?: (restaurants.names() + canadian.names() + FoodCatalog.foods.map { it.name })
+        val v = vocab ?: (restaurants.names() + canadian.names() + FoodCatalog.foods.map { it.name } +
+            beers.all().flatMap { listOf(it.food.name, it.food.brand) + it.aliases })
             .flatMap(com.mrboora.plate.data.Spelling::words).toSet().also { vocab = it }
         com.mrboora.plate.data.Spelling.suggest(query, v)
     }
@@ -512,7 +513,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         if (q.isEmpty()) return emptyList()
         val variants = com.mrboora.plate.data.Spelling.twins(q, twinGroups)
         val seen = HashSet<String>()
-        val found = variants.flatMap { searchOne(it) }.filter { seen.add(it.key) }
+        val found = com.mrboora.plate.data.Spelling.exactFirst(variants.flatMap { searchOne(it) }.filter { seen.add(it.key) }, variants)
         if (!com.mrboora.plate.data.Premium.on.value) return found
         // Brands first (Busch Ice, Keith's), Health Canada's plain beer after them (BrandSearch board).
         val brands = withContext(Dispatchers.Default) { beers.search(q) }.filter { seen.add(it.key) }

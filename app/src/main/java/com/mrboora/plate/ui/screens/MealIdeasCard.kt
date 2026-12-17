@@ -395,7 +395,7 @@ private fun Fav(label: String, plus: Boolean = false, onClick: () -> Unit) {
 fun BeerSheet(food: FoodItem, onDismiss: () -> Unit, onAdd: (Float) -> Unit) {
     val c = Plate.colors
     val (two, rest) = com.mrboora.plate.data.BeerList.choices(food) ?: (listOf(food.servingG.roundToInt()) to emptyList())
-    var ml by rememberSaveable { mutableStateOf(two.last()) }
+    var ml by rememberSaveable { mutableStateOf(com.mrboora.plate.data.BeerList.startMl(food)?.takeIf { it in two } ?: two.last()) }
     var count by rememberSaveable { mutableStateOf(1) }
     var other by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current

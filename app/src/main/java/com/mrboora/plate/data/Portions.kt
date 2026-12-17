@@ -106,6 +106,12 @@ object Portions {
         // Powders, dry mixes and tuna "canned in water" are food, whatever drink word is in the name
         // (2.16.0 sweep: "Drink, fruit punch flavour, powder", "Cake mix, coffee, dry").
         if (NOT_POURED.containsMatchIn(n) || "scoop" in food.servingLabel.lowercase()) return false
+        // Dry milk is a powder even when the name doesn't say so ("Milk, dry whole"); dry wine stays a drink.
+        if (has(n, "milk") && Regex("""\bdry\b""").containsMatchIn(n)) return false
+        // Too rich to pour: no milk, juice or shake is above ~200 kcal per 100 ml, so a "drink" past that is a
+        // snack named after a drink (2.16.5 test: Chef Kim "Milk Classic" rice puffs showed 1,494 kcal for 250 ml).
+        // Spirits and liqueurs are the exception.
+        if (food.kcal100 > MAX_DRINK_KCAL100 && !has("$n ${food.brand.lowercase()}", *STRONG_DRINKS)) return false
         if (food.drink) return true
         if (food.perItem) return false
         // The drink word must be what the food is: its main word, in the first or second part of a
@@ -126,6 +132,11 @@ object Portions {
     /** What a drink is counted in. */
     private val CONTAINERS = listOf("box", "bottle", "can", "carton", "container", "glass", "cup", "cocktail", "pouch", "pack", "shot", "mug", "drink", "small", "medium", "large")
 
+    const val MAX_DRINK_KCAL100 = 200f
+    private val STRONG_DRINKS = arrayOf(
+        "whisky", "whiskey", "vodka", "rum", "gin", "tequila", "brandy", "liqueur", "spirits", "cognac", "schnapps",
+        "baileys", "amaretto", "sake", "port", "sherry", "vermouth", "alcohol",
+    )
     private val NOT_POURED = Regex("""\b(?:powder|powdered|dry mix|unprepared|canned in water)\b""")
 
     private fun spirit(n: String) = has(n, "whisky", "whiskey", "vodka", "rum", "gin", "tequila", "brandy", "liqueur", "spirits")
@@ -239,18 +250,18 @@ object Portions {
         when {
             spirit(n) -> out += DrinkSize("1 shot", 43f)
             has(n, "wine") -> out += DrinkSize("1 wine glass", 150f)
-            else -> { out += DrinkSize("½ cup", 125f); out += DrinkSize("1 cup", 250f); out += DrinkSize("1 glass", 250f) }
+            // "1 glass" was the same 250 ml as "1 cup" (2.16.5 test); the person's own glass still shows.
+            else -> { out += DrinkSize("½ cup", 125f); out += DrinkSize("1 cup", 250f) }
         }
         if (has(n, "beer", "cider") && out.none { it.name == "1 can" || it.name == "1 bottle" }) {
             out += DrinkSize("1 bottle", 341f); out += DrinkSize("1 can", 355f); out += DrinkSize("1 tall can", 473f)
         }
-        val bottleOk = !has(n, "milk", "kefir", "lassi", "coffee", "latte", "cappuccino", "espresso", "chai", "wine") && !spirit(n)
+        val bottleOk = !has(n, "milk", "kefir", "lassi", "coffee", "latte", "cappuccino", "espresso", "chai", "wine",
+            "beer", "cider", "lager", "ale", "stout") && !spirit(n)
         mine.filter { it.ml > 0 && !it.bowl }.forEach { c ->
             val cn = c.name.lowercase()
             val bottle = has(cn, "bottle", "flask", "jug", "thermos")
             if (bottle && !bottleOk) return@forEach
-            // The person's own glass takes the place of Plate's "1 glass" ("My glass", Dec 10 words).
-            if (has(cn, "glass")) out.removeAll { it.name == "1 glass" }
             out += DrinkSize("My $cn", c.ml.toFloat(), mine = true)
         }
         return out.distinctBy { it.name }

@@ -146,6 +146,11 @@ object MealIdeas {
      * Usual plates for [meal]: each main (the biggest food of a sitting) with its most frequent
      * partner, at the person's median amounts. [food] finds the food for a diary row.
      */
+    private val COOKED = setOf(AddHabit.HOME, AddHabit.POT)
+    /** Above these, one logged amount is a batch, not a sitting: not offered as "your usual". */
+    const val MAX_PLATE_KCAL = 1500f
+    const val MAX_PLATE_G = 1200f
+
     fun usualPlates(entries: List<FoodEntry>, meal: Meal, food: (FoodEntry) -> FoodItem?): List<Pair<List<Part>, Int>> {
         val pairs = pairings(entries)
         val sit = sittings(entries, meal)
@@ -153,7 +158,12 @@ object MealIdeas {
         return mains.mapNotNull { (k, rows) ->
             val main = rows.first()
             val mainFood = food(main) ?: return@mapNotNull null
+            // "Ideas from dishes you already cook": restaurant orders and packaged foods aren't cooked here
+            // (2.16.5 test: a Tim Hortons sandwich and double double showed as "your usual").
+            if (AddHabit.kindOf(mainFood) !in COOKED) return@mapNotNull null
             val mainAmt = median(rows.map { it.grams })
+            // A whole tray or pot logged once isn't a portion (2.16.5 test: "Dessert · 2000 g · your usual").
+            if (mainFood.kcalFor(mainAmt) > MAX_PLATE_KCAL || (!mainFood.perItem && mainAmt > MAX_PLATE_G)) return@mapNotNull null
             val partner = pairs.filter { (p, n) -> n >= 2 && (p.first == k || p.second == k) }
                 .maxByOrNull { it.value }?.key?.let { if (it.first == k) it.second else it.first }
             val partnerRows = partner?.let { pk -> sit.flatten().filter { key(it) == pk } }.orEmpty()
@@ -252,18 +262,26 @@ object MealIdeas {
         return if (whole == 0) part.ifEmpty { "0" } else "$whole$part"
     }
 
+    private val UNITS = setOf("cup", "bowl", "glass", "plate", "can", "bottle", "piece", "slice", "katori", "serving", "portion", "spoon")
+
+    /** "2 cup" → "2 cups"; only plain measure words, so "2 roti" and "1 sandwich, 1 Medium" stay as said. */
+    fun plural(word: String, n: Float): String {
+        if (n <= 1.01f || word.lowercase() !in UNITS) return word
+        return if (word.endsWith("s")) "${word}es" else "${word}s"
+    }
+
     /** The amount said aloud: "2 roti", "¾ bowl · 150 g", "160 g". */
     fun amount(p: Part): String {
         val f = p.food
         if (f.perItem) {
             val word = f.servingLabel.trim().removePrefix("1 ").takeIf { it.isNotBlank() && !it.first().isDigit() }
-            return "${frac(p.amount)} ${word ?: shortName(f.name)}"
+            return "${frac(p.amount)} ${word?.let { plural(it, p.amount) } ?: shortName(f.name)}"
         }
         val label = Portions.sayAmount(f)?.takeIf { it.startsWith("1 ") }?.removePrefix("1 ")
         val g = p.amount.roundToInt()
         val n = if (f.servingG > 0f) p.amount / f.servingG else 0f
         val quarters = (n * 4f).roundToInt()
-        return if (label != null && quarters > 0 && abs(quarters / 4f - n) < 0.05f) "${frac(n)} $label · $g g" else "$g g"
+        return if (label != null && quarters > 0 && abs(quarters / 4f - n) < 0.05f) "${frac(n)} ${plural(label, n)} · $g g" else "$g g"
     }
 
     /** One line for the idea card: "¾ bowl rajma, 1 cup rice". */

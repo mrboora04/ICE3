@@ -159,7 +159,14 @@ class NutritionTest {
     @Test fun canadianRestaurantMenusParse() {
         val foods = java.io.File("src/main/assets/canada_restaurants.csv").readLines().mapNotNull { RestaurantFoods.parseCanadianLine(it) }
         assertTrue(foods.size > 1000)
-        assertTrue(foods.all { it.perItem })
+        // Menu items count by the item; home-style dishes are weighed, a cup being 250 g (2.16.5 test).
+        assertTrue(foods.filter { it.brand != RestaurantFoods.BOWL_DISHES }.all { it.perItem })
+        val dal = foods.first { it.brand == RestaurantFoods.BOWL_DISHES && it.name == "Dal Tadka" }
+        assertTrue(!dal.perItem)
+        assertEquals(250f, dal.servingG, 0.01f)
+        assertEquals(227f, dal.kcalFor(250f), 0.5f)
+        assertTrue(Portions.bowl(dal) != null)
+        assertTrue(foods.first { it.brand == RestaurantFoods.BOWL_DISHES && it.name.startsWith("Bajara Ki Roti") }.perItem)
         val chains = foods.map { it.brand }.toSet()
         for (c in listOf("Tim Hortons", "Popeyes", "McDonald's")) assertTrue("missing $c", c in chains)
         val coffee = foods.first { it.brand == "Tim Hortons" && it.name.startsWith("Original Blend Coffee (Medium") }

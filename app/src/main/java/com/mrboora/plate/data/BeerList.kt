@@ -40,6 +40,12 @@ class BeerList(private val context: Context) {
          * The two sizes the sheet offers first (Sheet board): the one you had last time (else the
          * row's default) and the next common size; the rest go under "Other size".
          */
+        /** The size the sheet starts on: last time's, else the row's own ("1 bottle · 341 ml"). */
+        fun startMl(food: FoodItem, lastMl: Int? = null): Int? {
+            val (all, default) = sizes[food.key] ?: return null
+            return lastMl?.takeIf { it in all } ?: default
+        }
+
         fun choices(food: FoodItem, lastMl: Int? = null): Pair<List<Int>, List<Int>>? {
             val (all, default) = sizes[food.key] ?: return null
             val first = lastMl?.takeIf { it in all } ?: default

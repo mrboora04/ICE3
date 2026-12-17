@@ -145,6 +145,10 @@ class RestaurantFoods(private val context: Context) {
          * Canadian row: chain,item,kcal,protein_g,carbs_g,fat_g,serving_g,serving_label,source_url[,basis]
          * (per item). basis "estimate" marks numbers estimated from the dish and serving, not published.
          */
+        /** The list's own name for everyday home-style dishes; not a restaurant. */
+        const val BOWL_DISHES = "Indian Dishes"
+        const val CUP_G = 250f
+
         fun parseCanadianLine(line: String): FoodItem? {
             val cols = splitCsv(line)
             if (cols.size < 8) return null
@@ -157,6 +161,21 @@ class RestaurantFoods(private val context: Context) {
             // 4 kcal/g carbs and 9 kcal/g fat, so the carbs can be worked out from the rest.
             val carbs = cols[4].toFloatOrNull()
                 ?: if (p != null && f != null) maxOf(0f, (kcal - 4f * p - 9f * f) / 4f) else null
+            val est = cols.getOrNull(9)?.trim()?.equals("estimate", ignoreCase = true) == true
+            // Home-style dishes (dal, sabji, curry) are eaten from a bowl, not counted like a burger: weigh them
+            // so the bowl, cup and "+ My bowl" choices work (2.16.5 test: Moong Dal only had 0.5×/1×/2×/3×).
+            // The row's numbers are for one cup (250 ml). A cup of dal or curry weighs about 250 g, the same as
+            // Health Canada's "Dal (lentil curry)", so both say one weight (2.16.5 test: 200 g here, 250 g there).
+            if (cols[0] == BOWL_DISHES && label.trim().lowercase().startsWith("1 cup")) {
+                val per = 100f / CUP_G
+                return FoodItem(
+                    name = cols[1], brand = cols[0],
+                    kcal100 = kcal * per, protein100 = (p ?: 0f) * per, carbs100 = (carbs ?: 0f) * per, fat100 = (f ?: 0f) * per,
+                    servingG = CUP_G, servingLabel = "1 cup (250 ml)", source = FoodItem.Source.BUILT_IN, origin = Sources.PLATE,
+                    unknown = buildString { if (p == null) append('p'); if (carbs == null) append('c'); if (f == null) append('f') },
+                    estimated = if (est) "kpcf" else "",
+                )
+            }
             return FoodItem(
                 name = cols[1],
                 brand = cols[0],

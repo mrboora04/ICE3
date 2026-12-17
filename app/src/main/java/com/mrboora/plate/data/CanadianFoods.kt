@@ -61,6 +61,17 @@ class CanadianFoods(private val context: Context) {
          * Every query word, or all but one for 3+ words (full matches first). Foods whose name starts with the first word rank first,
          * then raw/plain foods, then shorter (more general) names.
          */
+        /** Words that make a food a less usual pick when the search didn't name them. */
+        private val UNUSUAL = setOf("sheep", "goat", "human", "breast", "buffalo", "camel", "dry", "powder", "powdered",
+            "condensed", "evaporated", "imitation", "unfortified", "infant", "formula")
+
+        fun unusual(name: String): Boolean = Spelling.words(name).any { it in UNUSUAL }
+
+        /** For a plain "milk" search: plain milk before chocolate, strawberry or buttermilk. */
+        private val FLAVOURED = setOf("chocolate", "strawberry", "flavours", "flavoured", "flavored", "buttermilk", "vanilla", "eggnog")
+        fun flavoured(name: String, terms: List<String>): Boolean =
+            terms.none { it in FLAVOURED } && Spelling.words(name).any { it in FLAVOURED }
+
         fun rank(foods: List<FoodItem>, query: String, limit: Int): List<FoodItem> {
             val terms = query.lowercase().split(' ', ',').filter { it.length > 1 }
             if (terms.isEmpty()) return emptyList()
@@ -71,8 +82,12 @@ class CanadianFoods(private val context: Context) {
                 .map { (f, n, score) -> (f to n) to score }
                 .sortedWith(
                     compareByDescending<Pair<Pair<FoodItem, String>, Int>> { it.second }
-                        .thenBy { if (it.first.second.startsWith(terms[0])) 0 else 1 }
-                        .thenBy { if ("raw" in it.first.second || "plain" in it.first.second) 0 else 1 }
+                        // "Milk, fluid…" before "Milkshake…": the first word itself, then a name that starts with it.
+                        .thenBy { val n = it.first.second; if (Spelling.words(n).firstOrNull() == terms[0]) 0 else if (n.startsWith(terms[0])) 1 else 2 }
+                        // Everyday versions before sheep, goat, breast milk or powders (2.16.5 test: "milk").
+                        .thenBy { if (unusual(it.first.second)) 2 else if (flavoured(it.first.second, terms)) 1 else 0 }
+                        // Whole words only: "strawberry" isn't raw.
+                        .thenBy { if (Spelling.words(it.first.second).any { w -> w == "raw" || w == "plain" }) 0 else 1 }
                         .thenBy { it.first.second.length }
                 )
                 .take(limit)

@@ -1182,7 +1182,8 @@ internal fun AmountSheet(
                 Text("≈ Worked out from your recipe.", style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp))
             } else if (food.isEstimate) {
                 Text(
-                    "≈ = estimated from the dish and serving size; this restaurant doesn't publish nutrition info.",
+                    if (food.brand == com.mrboora.plate.data.RestaurantFoods.BOWL_DISHES) "≈ = estimated from the dish and a typical cup."
+                    else "≈ = estimated from the dish and serving size; this restaurant doesn't publish nutrition info.",
                     style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp),
                 )
             } else if (food.estimated.isNotEmpty()) {
