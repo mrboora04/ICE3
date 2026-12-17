@@ -99,7 +99,7 @@ fun MenuLine(
         modifier.fillMaxWidth().drawBehind {
             val y = size.height - 6.dp.toPx()
             val step = 5.dp.toPx()
-            var x = 0f
+            var x = 1.1.dp.toPx() // start inside the row so the first dot isn't half outside, left of the name
             while (x < size.width) {
                 drawCircle(dots, radius = 1.1.dp.toPx(), center = Offset(x, y))
                 x += step

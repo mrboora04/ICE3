@@ -200,6 +200,10 @@ fun ForecastCard(
             OutlinedButton({ adding = true }, Modifier.padding(start = 16.dp)) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add workout")
             }
+            if (week) Text(
+                "Logged workouts stay in your diary; your week levels already cover them.",
+                style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(start = 16.dp),
+            )
             if (!(b.todayOnly && meals.isEmpty())) {
                 MenuLine("5. Eaten − burned", signed(f.balance, "%,.0f"), unit = "KCAL", nameStyle = label, numberStyle = num,
                     numberColor = if (f.balance < 0) c.good else if (f.balance > 0) c.over else c.ink)
