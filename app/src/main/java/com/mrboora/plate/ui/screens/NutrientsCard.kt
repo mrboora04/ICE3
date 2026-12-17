@@ -154,8 +154,9 @@ fun NutrientsCard(
             val r = produceState<NutrientsDay.Range?>(null, range, entries.size, goals, hooks.multiOn) {
                 value = if (days == 0) null else hooks.range(days, goals)
             }.value
-            Text(
-                listOf("From your food today", "From your food this week", "From your food this month")[range],
+            // Today: the card title already says it. Only the 7 and 30 day views need the line.
+            if (range > 0) Text(
+                listOf("", "From your food this week", "From your food this month")[range],
                 style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 4.dp),
             )
             val few = days > 0 && r != null && r.days < NutrientsDay.MIN_RANGE_DAYS
@@ -171,10 +172,10 @@ fun NutrientsCard(
                     else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: ""
                 if (!showAll) {
                     // Short view (Boora's OK, Dec 17): up to 3 lowest, and one limit only when near it.
-                    Section(if (early) "So far today" else "Lowest today")
+                    if (shortNeeds.isNotEmpty()) Section(if (early) "So far today" else "Lowest today")
                     shortNeeds.forEach { m -> Line(NutrientsDay.name(m), goals.targetLine(m), needWords(m)) }
                     if (shortNeeds.isEmpty()) Text(
-                        "Not enough info for a short list yet. Show all has what's known.",
+                        "Not enough info yet to pick your lowest. Show all has what's known.",
                         style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 6.dp),
                     )
                     shortLimit?.let { m ->
