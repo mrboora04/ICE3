@@ -82,8 +82,10 @@ class NutrientsCardTest {
     @Test fun closedThenOpen() {
         show(entries, hooks())
         save("nutrients_closed")
-        rule.onNodeWithText("See all nutrients").performClick()
+        rule.onNodeWithText("See nutrients").performClick()
         save("nutrients_open")
+        rule.onNodeWithText("Show all 11 nutrients").performClick()
+        save("nutrients_all")
         rule.onNodeWithText("7 days").performClick()
         save("nutrients_7_days")
     }
@@ -104,7 +106,7 @@ class NutrientsCardTest {
                 }
             }
         }
-        rule.onNodeWithText("See all nutrients").performClick()
+        rule.onNodeWithText("See nutrients").performClick()
         rule.onNodeWithText("Set").performClick()
         rule.onNodeWithText("Nut allergy").performClick()
         rule.onNodeWithText("Other allergy").performClick()
@@ -112,15 +114,18 @@ class NutrientsCardTest {
         save("nutrients_avoid")
     }
 
-    @Test fun early() { show(entries.take(1), hooks(hour = 9)); save("nutrients_early") }
+    @Test fun early() {
+        show(entries.take(1), hooks(hour = 9)); save("nutrients_early")
+        rule.onNodeWithText("See nutrients").performClick(); save("nutrients_early_open")
+    }
     @Test fun lowInfo() { show(entries + listOf(e("Butter chicken", ""), e("Naan", "")).map { it.copy(kcal = 900f) }, hooks()); save("nutrients_low_info") }
     @Test fun nothing() { show(emptyList(), hooks()); save("nutrients_nothing") }
     @Test fun teaser() { show(entries, hooks(), premium = false); save("nutrients_teaser") }
     @Test fun largeText() {
-        show(entries, hooks(), scale = 1.3f); rule.onNodeWithText("See all nutrients").performClick(); save("nutrients_text_130")
+        show(entries, hooks(), scale = 1.3f); rule.onNodeWithText("See nutrients").performClick(); save("nutrients_text_130")
     }
     @Test fun hugeText() {
-        show(entries, hooks(), scale = 2f); rule.onNodeWithText("See all nutrients").performClick(); save("nutrients_text_200")
+        show(entries, hooks(), scale = 2f); rule.onNodeWithText("See nutrients").performClick(); save("nutrients_text_200")
     }
 }
 

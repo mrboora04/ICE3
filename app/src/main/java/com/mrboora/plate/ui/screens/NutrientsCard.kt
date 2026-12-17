@@ -80,6 +80,12 @@ fun NutrientsCard(
     var range by rememberSaveable { mutableStateOf(0) }
     var added by rememberSaveable { mutableStateOf<String?>(null) }
     var avoidOpen by rememberSaveable { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val early = state == NutrientsDay.State.EARLY
+    val veg = "vegetarian" in hooks.avoid || "vegan" in hooks.avoid
+    // Picked when the card opens, so the list doesn't reshuffle while it's open.
+    val shortNeeds = remember(open) { if (early) NutrientsDay.EARLY_SET else NutrientsDay.lowest(t, goals, veg) }
+    val shortLimit = remember(open) { NutrientsDay.topLimit(t, goals) }
     var otherOpen by rememberSaveable { mutableStateOf(false) }
     val canOpen = state == NutrientsDay.State.NORMAL || state == NutrientsDay.State.EARLY
     val tip = produceState<NutrientsDay.Tip?>(null, least, isToday, t.totals[least?.key], hooks.avoid) {
@@ -158,24 +164,30 @@ fun NutrientsCard(
                 Text(NutrientsDay.FEW_DAYS, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
             } else {
                 fun known(m: Micro) = if (days == 0) m.key in t.known else (r?.daysFor(m) ?: 0) > 0
-                // Only the ones with info, lowest first; the rest go on one grey line (design, Dec 16).
-                val needs = NutrientsDay.NEEDS.filter(::known).sortedBy { m ->
-                    if (days == 0) (t.totals[m.key] ?: 0f) / goals.target(m)
-                    else (r?.enough?.get(m) ?: 0).toFloat() / (r?.daysFor(m) ?: 1).coerceAtLeast(1)
+                fun needWords(m: Micro) = if (days == 0) (if (showAll) NutrientsDay.valueAll(m, t, goals) else NutrientsDay.value(m, t, goals))
+                    else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "Enough on ${NutrientsDay.ofDays(it.enough[m] ?: 0, it.daysFor(m))}" } ?: ""
+                fun limitWords(m: Micro) = if (days == 0) NutrientsDay.value(m, t, goals)
+                    else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: ""
+                if (!showAll) {
+                    // Short view (Boora's OK, Dec 17): up to 3 lowest, and one limit only when near it.
+                    Section(if (early) "So far today" else "Lowest today")
+                    shortNeeds.forEach { m -> Line(NutrientsDay.name(m), goals.targetLine(m), needWords(m)) }
+                    shortLimit?.let { m ->
+                        Section("Keep under")
+                        Line(NutrientsDay.name(m), goals.targetLine(m), limitWords(m))
+                    }
+                } else {
+                    Section("Getting enough")
+                    NutrientsDay.SHOWN.filter(::known).forEach { m -> Line(NutrientsDay.name(m), goals.targetLine(m), needWords(m)) }
+                    val limits = NutrientsDay.LIMITS.filter(::known)
+                    if (limits.isNotEmpty()) Section("Keep under")
+                    limits.forEach { m -> Line(NutrientsDay.name(m), goals.targetLine(m), limitWords(m)) }
+                    NutrientsDay.noInfoLine((NutrientsDay.SHOWN + NutrientsDay.LIMITS).filterNot(::known))?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
-                Section("Getting enough")
-                needs.forEach { m ->
-                    Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
-                        else r?.let { "Enough on ${NutrientsDay.ofDays(it.enough[m] ?: 0, it.daysFor(m))}" } ?: "")
-                }
-                val limits = NutrientsDay.LIMITS.filter(::known)
-                if (limits.isNotEmpty()) Section("Keep under")
-                limits.forEach { m ->
-                    Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
-                        else r?.let { "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: "")
-                }
-                NutrientsDay.noInfoLine((NutrientsDay.NEEDS + NutrientsDay.LIMITS).filterNot(::known))?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+                TextButton({ showAll = !showAll }, Modifier.heightIn(min = 48.dp).semantics { stateDescription = if (showAll) "Open" else "Closed" }) {
+                    Text(if (showAll) "Show less" else "Show all ${NutrientsDay.SHOWN.size + NutrientsDay.LIMITS.size} nutrients")
                 }
             }
             Option("Multivitamin", if (hooks.multiOn) Multivitamin.ON_LINE else Multivitamin.ADD_LINE, if (hooks.multiOn) "Remove" else "Add") {
@@ -214,8 +226,8 @@ fun NutrientsCard(
                 style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp),
             )
         }
-        if (canOpen) TextButton({ open = !open }, Modifier.heightIn(min = 48.dp).semantics { stateDescription = if (open) "Open" else "Closed" }) {
-            Text(if (open) "Show less" else "See all nutrients")
+        if (canOpen) TextButton({ open = !open; if (!open) showAll = false }, Modifier.heightIn(min = 48.dp).semantics { stateDescription = if (open) "Open" else "Closed" }) {
+            Text(if (open) "Close" else "See nutrients")
         }
     }
 }

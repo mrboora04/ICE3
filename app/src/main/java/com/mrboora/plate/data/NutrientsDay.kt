@@ -44,7 +44,15 @@ object NutrientsDay {
     data class Today(
         val totals: Map<String, Float>, val withInfo: Int, val foods: Int, val noInfo: List<String>,
         val known: Set<String> = totals.keys, val kcalKnown: Float = 0f, val kcal: Float = 0f, val meals: Int = 0,
+        /** kcal of today's foods that have a number for each nutrient. */
+        val kcalWith: Map<String, Float> = emptyMap(),
     ) {
+        /** Share of today's kcal from foods with a number for [m] (a multivitamin counts as known). */
+        fun knownShare(m: Micro): Float = when {
+            m.key !in known -> 0f
+            kcal <= 0f -> 1f
+            else -> ((kcalWith[m.key] ?: 0f) / kcal).let { if (it == 0f) 1f else it }
+        }
         /** Share of today's kcal from foods with info; 1 when nothing has kcal. */
         val knownShare: Float get() = if (kcal <= 0f) (if (foods == 0) 0f else withInfo.toFloat() / foods) else kcalKnown / kcal
     }
@@ -59,8 +67,41 @@ object NutrientsDay {
         return Today(
             totals, info.size, rows.size, none.map { it.name }.distinct(), known,
             info.sumOf { it.kcal.toDouble() }.toFloat(), rows.sumOf { it.kcal.toDouble() }.toFloat(), rows.map { it.meal }.distinct().size,
+            Micro.entries.associate { m -> m.key to info.filter { m.key in it.microsMap }.sumOf { it.kcal.toDouble() }.toFloat() },
         )
     }
+
+    /**
+     * The short list (Boora's OK, Dec 17): these 8 to reach, in this tie order, plus the 3 limits.
+     * Vegetarian or vegan: B12 and iron go first.
+     */
+    val SHOWN = listOf(Micro.FIBRE, Micro.IRON, Micro.CALCIUM, Micro.VIT_D, Micro.POTASSIUM, Micro.MAGNESIUM, Micro.VIT_B12, Micro.FOLATE)
+    val EARLY_SET = listOf(Micro.FIBRE, Micro.IRON, Micro.CALCIUM, Micro.VIT_D)
+    const val MIN_NUTRIENT_KNOWN = 0.6f
+    const val SHORT_ROWS = 3
+    const val LIMIT_SHOW_PCT = 75
+
+    fun order(veg: Boolean): List<Micro> =
+        if (veg) listOf(Micro.VIT_B12, Micro.IRON) + SHOWN.filter { it != Micro.VIT_B12 && it != Micro.IRON } else SHOWN
+
+    /** "Lowest today": up to 3 of [SHOWN] with at least 60% info, under their target, lowest first. */
+    fun lowest(t: Today, g: NutrientGoals, veg: Boolean): List<Micro> {
+        val tie = order(veg)
+        return tie.filter { t.knownShare(it) >= MIN_NUTRIENT_KNOWN }
+            .map { it to g.pct(it, t.totals[it.key] ?: 0f) }
+            .filter { it.second < 100 }
+            .sortedWith(compareBy<Pair<Micro, Int>> { it.second }.thenBy { tie.indexOf(it.first) })
+            .take(SHORT_ROWS).map { it.first }
+    }
+
+    /** The one limit to show in the short view: the highest, only when it's at 75% or more. */
+    fun topLimit(t: Today, g: NutrientGoals): Micro? =
+        LIMITS.filter { it.key in t.known }.map { it to g.pct(it, t.totals[it.key] ?: 0f) }
+            .filter { it.second >= LIMIT_SHOW_PCT }.maxByOrNull { it.second }?.first
+
+    /** In "Show all": at or over the target reads "Enough". */
+    fun valueAll(m: Micro, t: Today, g: NutrientGoals): String =
+        if (!m.limit && m.key in t.known && g.pct(m, t.totals[m.key] ?: 0f) >= 100) "Enough" else value(m, t, g)
 
     /** What the closed card shows. */
     enum class State { NOTHING, EARLY, LOW_INFO, NORMAL }

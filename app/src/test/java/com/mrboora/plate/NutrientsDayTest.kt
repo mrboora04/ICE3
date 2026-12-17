@@ -129,4 +129,17 @@ class NutrientsDayTest {
         assertTrue(F.hides(listOf("Something"), "13", F.expand(setOf("no_beef"), tags)))
         assertTrue(F.expand(setOf("vegan"), tags).any { it.tag == "vegetarian" })
     }
+
+    @Test fun shortListLowestThreeAndOneNearLimit() {
+        val g = com.mrboora.plate.data.NutrientGoals.forPerson(rows, com.mrboora.plate.data.Sex.MALE, 35, 2000)
+        // iron 100% (left out), fibre 10%, calcium 10%, vitD 20%, potassium 50%; sodium 80% shows, sugar doesn't.
+        val t = NutrientsDay.today(listOf(e("Dal", "iron=8;fibre=3.8;calcium=100;vitD=3;potassium=1700;sodium=1840;sugars=20")))
+        assertEquals(listOf(Micro.FIBRE, Micro.CALCIUM, Micro.VIT_D), NutrientsDay.lowest(t, g, veg = false))
+        assertEquals(Micro.SODIUM, NutrientsDay.topLimit(t, g))
+        assertEquals("Enough", NutrientsDay.valueAll(Micro.IRON, t, g))
+        // Vegetarian: B12 and iron go first in ties.
+        val tie = NutrientsDay.today(listOf(e("Rice", "fibre=0;vitB12=0;calcium=0")))
+        assertEquals(listOf(Micro.VIT_B12, Micro.FIBRE, Micro.CALCIUM), NutrientsDay.lowest(tie, g, veg = true))
+        assertNull(NutrientsDay.topLimit(NutrientsDay.today(listOf(e("Rice", "sodium=100"))), g))
+    }
 }
