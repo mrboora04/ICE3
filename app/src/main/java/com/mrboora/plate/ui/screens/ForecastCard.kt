@@ -91,6 +91,11 @@ fun ForecastCard(
     history: List<com.mrboora.plate.data.DaySummary> = emptyList(),
     /** Workout kcal per day, for the same average. */
     workoutsByDay: Map<Long, Int> = emptyMap(),
+    /**
+     * Premium "Burn from your real week": the level for each epoch day (weekday or day off).
+     * Null = resting × 1.2 plus logged workouts, as before.
+     */
+    levelFor: ((Long) -> Float)? = null,
 ) {
     val c = Plate.colors
     val u = LocalUnits.current
@@ -110,8 +115,13 @@ fun ForecastCard(
     }
     val eaten = b.intake
     val workoutKcal = b.workout
-    val f = remember(profile, currentKg, eaten, workoutKcal, today) { Forecast.today(profile, currentKg, eaten, workoutKcal, today) }
-    val daily = Forecast.dailyLife(profile, currentKg)
+    val week = levelFor != null
+    val f = remember(profile, currentKg, eaten, workoutKcal, today, levelFor) {
+        if (levelFor != null) Forecast.week(profile, currentKg, eaten, today, levelFor)
+        else Forecast.today(profile, currentKg, eaten, workoutKcal, today)
+    }
+    val daily = if (levelFor != null) f.burn else Forecast.dailyLife(profile, currentKg)
+    val weekLevel = levelFor?.let { l -> (0L until 7L).map { l(today + it) }.average().toFloat() }
     val scale = remember(weights, today) { Forecast.scaleTrend(weights, today) }
     val num = PosterType.number.copy(fontSize = 22.sp, lineHeight = 22.sp)
     val label = MaterialTheme.typography.bodyMedium
@@ -171,10 +181,10 @@ fun ForecastCard(
                 )
             }
             MenuLine("2. Water, no calories", u.volumeNumber(waterMl), unit = u.volume.label.uppercase(), nameStyle = label, numberStyle = num, numberColor = c.water)
-            MenuLine("3. Resting + daily life", "%,d".format(daily.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num)
+            MenuLine(if (week) "3. Resting + your usual day today" else "3. Resting + daily life", "%,d".format(daily.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num)
             MenuLine(
-                if (b.todayOnly) "4. Workouts" else "4. Workouts, a day on average",
-                "+%,d".format(workoutKcal.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num,
+                if (week) "4. Workouts, already in your week" else if (b.todayOnly) "4. Workouts" else "4. Workouts, a day on average",
+                if (week) "+0" else "+%,d".format(workoutKcal.roundToInt()), unit = "KCAL", nameStyle = label, numberStyle = num,
             )
             workouts.forEach { w ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
@@ -198,13 +208,17 @@ fun ForecastCard(
                 val holdKg = if (profile.goal == Goal.MAINTAIN) currentKg else profile.goalWeightKg
                 MenuLine(
                     "${if (profile.goal != Goal.MAINTAIN) 8 else 7}. To stay at ${kg(holdKg)} $wu, eat",
-                    "%,d".format(((Forecast.dailyLife(profile, holdKg) + workoutKcal) / 10f).roundToInt() * 10),
+                    "%,d".format((((if (weekLevel != null) com.mrboora.plate.data.Nutrition.bmr(profile.sex, holdKg, profile.heightCm, profile.age) * weekLevel
+                        else Forecast.dailyLife(profile, holdKg) + workoutKcal)) / 10f).roundToInt() * 10),
                     unit = "KCAL", nameStyle = label, numberStyle = num,
                 )
             }
         }
         Text(
-            "Burn is your resting energy × 1.2 for everyday moving, plus the workouts you add, so nothing about " +
+            if (week) "Burn is your resting energy × how active your weekdays and days off usually are, so workouts " +
+                "aren't added on top. Today isn't over: it updates as you log. The forecast slows over time because " +
+                "a lighter body burns a little less."
+            else "Burn is your resting energy × 1.2 for everyday moving, plus the workouts you add, so nothing about " +
                 "exercise is guessed. Today isn't over: it updates as you log. The forecast slows over time because " +
                 "a lighter body burns a little less.",
             style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp),

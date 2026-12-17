@@ -94,4 +94,23 @@ class WeekBurnTest {
         assertFalse(WeekBurn.shouldAsk(once.copy(never = true), s, 300, premiumJustOn = false, featureNeedsIt = true))
         assertFalse(WeekBurn.shouldAsk(fresh, s.copy(stepsOn = true), 100, premiumJustOn = true, featureNeedsIt = true))
     }
+
+    @Test fun forecastUsesEachDaysLevelAndNoWorkouts() {
+        val p = com.mrboora.plate.data.Profile(
+            name = "", sex = com.mrboora.plate.data.Sex.MALE, age = 35, heightCm = 175f, weightKg = 80f,
+            goalWeightKg = 75f, activity = Activity.LIGHT, goal = com.mrboora.plate.data.Goal.LOSE, paceKgPerWeek = 0.5f,
+        )
+        val today = monday.toEpochDay()
+        val s = Setup(workdayFactor = 1.2f, dayOffFactor = 1.6f)
+        val levels = { d: Long -> WeekBurn.factorFor(LocalDate.ofEpochDay(d), s, light) }
+        val week = com.mrboora.plate.data.Forecast.week(p, 80f, 2200f, today, levels)
+        val bmr = Nutrition.bmr(p.sex, 80f, p.heightCm, p.age)
+        assertEquals(bmr * 1.2f, week.burn, 0.5f) // Monday is a workday
+        // Same intake, everyday 1.2 with no workouts: the week with active days off loses more.
+        val flat = com.mrboora.plate.data.Forecast.today(p, 80f, 2200f, 0f, today)
+        assertTrue(week.in12Weeks < flat.in12Weeks)
+        // Settles where resting × the week's average level = intake.
+        val avg = (5 * 1.2f + 2 * 1.6f) / 7f
+        assertEquals(com.mrboora.plate.data.Forecast.settlingKgAt(p, 2200f, avg), week.settlesKg, 0.01f)
+    }
 }

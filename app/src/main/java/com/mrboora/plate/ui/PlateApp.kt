@@ -503,11 +503,14 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                             .onFailure { scope.launch { snackbar.showSnackbar("No file manager found to pick the files.") } }
                     },
                     forecast = {
+                        val weekSetup by vm.weekBurn.collectAsStateWithLifecycle()
+                        val premiumOn = com.mrboora.plate.data.Premium.on.value
+                        val levelFor = remember(weekSetup, profile, premiumOn) { vm.forecastLevels() }
                         com.mrboora.plate.ui.screens.ForecastCard(
                             profile, currentKg, todayMeals, todayWater, todayWorkouts, weights, PlateViewModel.today(),
                             onAddWorkout = vm::addWorkout, onDeleteWorkout = vm::deleteWorkout,
                             modifier = Modifier.padding(horizontal = 16.dp),
-                            history = history, workoutsByDay = workoutsByDay,
+                            history = history, workoutsByDay = workoutsByDay, levelFor = levelFor,
                         )
                     },
                     extra = {

@@ -261,6 +261,24 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The forecast's level for each epoch day when premium week levels are on (answered, or steps
+     * on); null keeps resting × 1.2 plus logged workouts (Boora, Dec 17).
+     */
+    fun forecastLevels(): ((Long) -> Float)? {
+        if (!com.mrboora.plate.data.Premium.on.value) return null
+        val s = _weekBurn.value
+        if (s.workdayFactor == null && s.dayOffFactor == null && !s.stepsOn) return null
+        val p = (profileState.value as? ProfileState.Ready)?.profile ?: return null
+        val st = _steps.value
+        val t = today()
+        return { d ->
+            val date = LocalDate.ofEpochDay(d)
+            if (d == t) com.mrboora.plate.data.WeekBurn.factorToday(date, s, p.activity.factor, st?.averages, st?.today)
+            else com.mrboora.plate.data.WeekBurn.factorFor(date, s, p.activity.factor, st?.averages)
+        }
+    }
+
     /** Today's activity level: the week plan when premium is on, else the single profile level. */
     private fun activityToday(p: com.mrboora.plate.data.Profile, s: com.mrboora.plate.data.WeekBurn.Setup, r: com.mrboora.plate.data.HealthSteps.Read?): Float =
         if (!com.mrboora.plate.data.Premium.on.value) p.activity.factor
