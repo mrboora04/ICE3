@@ -94,6 +94,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.code.scanner)
     implementation(libs.androidx.work.runtime.ktx)
+    // Read steps only, with permission (premium "Burn from your real week").
+    implementation(libs.androidx.health.connect)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.robolectric)

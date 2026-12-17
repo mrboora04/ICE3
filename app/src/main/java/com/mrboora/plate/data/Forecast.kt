@@ -105,6 +105,47 @@ object Forecast {
         run(p, currentKg, eaten, today) { w -> dailyLife(p, w) + workoutKcal }
             .copy(settlesKg = settlingKgDaily(p, eaten, workoutKcal))
 
+    /**
+     * Premium "Burn from your real week" (Boora, Dec 17): each day burns resting × that day's
+     * level ([levelFor] by epoch day: workday or day off, today with the steps nudge). Logged
+     * workouts are NOT added: the level already holds the person's usual activity.
+     */
+    fun week(p: Profile, currentKg: Float, eaten: Float, today: Long, levelFor: (Long) -> Float): Result {
+        val avg = (0L until 7L).map { levelFor(today + it) }.average().toFloat()
+        return runDays(p, currentKg, eaten, today, levelFor(today)) { w, d -> Nutrition.bmr(p.sex, w, p.heightCm, p.age) * levelFor(d) }
+            .copy(settlesKg = settlingKgAt(p, eaten, avg))
+    }
+
+    /** Where weight levels off when resting × [level] = intake. */
+    fun settlingKgAt(p: Profile, intake: Float, level: Float): Float {
+        val s = if (p.sex == Sex.MALE) 5f else -161f
+        return (intake / level - 6.25f * p.heightCm + 5f * p.age - s) / 10f
+    }
+
+    /** [run] with a burn that can change by day (weekday / day off). */
+    private fun runDays(p: Profile, currentKg: Float, intake: Float, today: Long, levelToday: Float, burnOf: (Float, Long) -> Float): Result {
+        val burnNow = Nutrition.bmr(p.sex, currentKg, p.heightCm, p.age) * levelToday
+        var w = currentKg
+        val curve = mutableListOf(w)
+        var goalDay: Long? = null
+        val losing = p.goalWeightKg < currentKg
+        for (d in 1..MAX_DAYS) {
+            w += (intake - burnOf(w, today + d)) / KCAL_PER_KG
+            if (goalDay == null && p.goal != Goal.MAINTAIN && abs(p.goalWeightKg - currentKg) >= 0.1f &&
+                (if (losing) w <= p.goalWeightKg else w >= p.goalWeightKg)
+            ) goalDay = today + d
+            if (d % 7 == 0 && d / 7 <= 12) curve += w
+            if (d >= 84 && goalDay != null) break
+        }
+        val weekKgPerWeek = (curve[1] - currentKg)
+        return Result(
+            currentKg = currentKg, intake = intake, burn = burnNow, balance = intake - burnNow,
+            kgPerWeek = weekKgPerWeek,
+            in4Weeks = curve[4], in12Weeks = curve[12], goalDay = goalDay,
+            settlesKg = settlingKg(p, intake), curve = curve,
+        )
+    }
+
     /** Where weight levels off with the same burn as the forecast: resting × 1.2 + workouts = intake. */
     fun settlingKgDaily(p: Profile, intake: Float, workoutKcal: Float): Float {
         val s = if (p.sex == Sex.MALE) 5f else -161f

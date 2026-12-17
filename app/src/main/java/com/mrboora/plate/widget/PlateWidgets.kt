@@ -102,7 +102,10 @@ internal fun stateFlow(context: Context): Flow<WidgetState> {
     val day = LocalDate.now().toEpochDay()
     return combine(dao.water(day), dao.profile(), dao.weights(), dao.entries(day)) { water, profile, weights, entries ->
         val latest = weights.lastOrNull()?.kg
-        val targets = profile?.let { Nutrition.targets(if (latest != null) it.copy(weightKg = latest) else it, com.mrboora.plate.data.BurnFactor.get(context)) }
+        val targets = profile?.let { Nutrition.targets(
+            if (latest != null) it.copy(weightKg = latest) else it, com.mrboora.plate.data.BurnFactor.get(context),
+            com.mrboora.plate.data.Premium.let { pr -> pr.load(context); if (pr.on.value) com.mrboora.plate.data.WeekBurn.factorFor(java.time.LocalDate.now(), com.mrboora.plate.data.WeekBurn.load(context), it.activity.factor) else it.activity.factor },
+        ) }
         val eaten = entries.sumOf { it.kcal.toDouble() }.roundToInt()
         WidgetState(
             waterMl = water?.ml ?: 0, waterGoal = profile?.waterGoalMl ?: 2000,

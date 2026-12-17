@@ -545,6 +545,21 @@ class ScreenshotTest {
         )
     }
 
+    /** Premium week levels: line 3 names the day type, line 4 says workouts are counted in the week. */
+    @Test @Config(qualifiers = "w411dp-h2400dp-xxhdpi") fun forecastWeekLevels() { shot("forecast_week") {
+        androidx.compose.foundation.layout.Column(Modifier.padding(top = 24.dp_)) {
+            com.mrboora.plate.ui.screens.ForecastCard(
+                profile, current, entries, 1250, emptyList(), weights, today,
+                onAddWorkout = { _, _, _ -> }, onDeleteWorkout = {}, modifier = Modifier.padding(horizontal = 16.dp_),
+                levelFor = { d -> if (java.time.LocalDate.ofEpochDay(d).dayOfWeek.value >= 6) 1.4f else 1.2f }, dayOffToday = false,
+            )
+        }
+    }
+        // keep a copy where CI keeps review renders
+        val dir = java.io.File(System.getProperty("screenshots.dir") ?: "build/screenshots")
+        java.io.File(dir, "forecast_week.png").copyTo(java.io.File(dir, "review/forecast_week.png").also { it.parentFile?.mkdirs() }, true)
+    }
+
     /** Forecast from the last 2 weeks of fully logged days, half-logged ones left out, checked against the scale. */
     @Test @Config(qualifiers = "w411dp-h2400dp-xxhdpi") fun forecastWithRealDays() = shot("forecast_real_days") {
         fun d(day: Long, kcal: Float) = com.mrboora.plate.data.DaySummary(day, kcal, 0f, 0f, 0f, 0, null, emptyList(), com.mrboora.plate.data.DayStatus.ON_TARGET)

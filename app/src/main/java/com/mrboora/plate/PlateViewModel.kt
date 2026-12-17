@@ -67,6 +67,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     fun noticeShown() { _notice.value = null }
 
     init {
+        refreshSteps()
         val freed = com.mrboora.plate.data.AppUpdates.cleanUpInstalled(getApplication())
         if (freed > 0) _notice.value = "Updated. Removed the old installer (%.0f MB freed)".format(freed / 1_048_576.0)
         viewModelScope.launch { _update.value = com.mrboora.plate.data.AppUpdates.check(getApplication()) }
@@ -239,9 +240,53 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         refreshWidgets()
     }
 
-    val targets: StateFlow<Targets?> = combine(profileState, currentWeight, _burnFactor) { s, w, f ->
+    /** "Burn from your real week" (premium): the person's two day types and their steps, if on. */
+    private val _weekBurn = MutableStateFlow(com.mrboora.plate.data.WeekBurn.load(app))
+    private val _steps = MutableStateFlow<com.mrboora.plate.data.HealthSteps.Read?>(null)
+    val weekBurn: StateFlow<com.mrboora.plate.data.WeekBurn.Setup> = _weekBurn
+
+    fun saveWeekBurn(s: com.mrboora.plate.data.WeekBurn.Setup) {
+        com.mrboora.plate.data.WeekBurn.save(getApplication(), s)
+        _weekBurn.value = s
+        refreshSteps()
+        refreshWidgets()
+    }
+
+    /** Reads steps again (only when the person turned steps on and gave permission). */
+    fun refreshSteps() {
+        val s = _weekBurn.value
+        if (!s.stepsOn) { _steps.value = null; return }
+        viewModelScope.launch {
+            _steps.value = com.mrboora.plate.data.HealthSteps.read(getApplication(), LocalDate.now(), s)
+        }
+    }
+
+    /**
+     * The forecast's level for each epoch day when premium week levels are on (answered, or steps
+     * on); null keeps resting × 1.2 plus logged workouts (Boora, Dec 17).
+     */
+    fun forecastLevels(): ((Long) -> Float)? {
+        if (!com.mrboora.plate.data.Premium.on.value) return null
+        val s = _weekBurn.value
+        if (s.workdayFactor == null && s.dayOffFactor == null && !s.stepsOn) return null
+        val p = (profileState.value as? ProfileState.Ready)?.profile ?: return null
+        val st = _steps.value
+        val t = today()
+        return { d ->
+            val date = LocalDate.ofEpochDay(d)
+            if (d == t) com.mrboora.plate.data.WeekBurn.factorToday(date, s, p.activity.factor, st?.averages, st?.today)
+            else com.mrboora.plate.data.WeekBurn.factorFor(date, s, p.activity.factor, st?.averages)
+        }
+    }
+
+    /** Today's activity level: the week plan when premium is on, else the single profile level. */
+    private fun activityToday(p: com.mrboora.plate.data.Profile, s: com.mrboora.plate.data.WeekBurn.Setup, r: com.mrboora.plate.data.HealthSteps.Read?): Float =
+        if (!com.mrboora.plate.data.Premium.on.value) p.activity.factor
+        else com.mrboora.plate.data.WeekBurn.factorToday(LocalDate.now(), s, p.activity.factor, r?.averages, r?.today)
+
+    val targets: StateFlow<Targets?> = combine(profileState, currentWeight, _burnFactor, _weekBurn, _steps) { s, w, f, wb, st ->
         val p = (s as? ProfileState.Ready)?.profile ?: return@combine null
-        Nutrition.targets(if (w != null) p.copy(weightKg = w) else p, f)
+        Nutrition.targets(if (w != null) p.copy(weightKg = w) else p, f, activityToday(p, wb, st))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The last 120 days, one summary per logged day, newest first. */
@@ -501,7 +546,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val p = dao.profile().first()
         val fits = p?.let { prof ->
             val kg = currentWeight.value ?: prof.weightKg
-            val target = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value).kcal
+            val target = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value, activityToday(prof, _weekBurn.value, _steps.value)).kcal
             val entries = dao.entriesIn(t - H.WINDOW_DAYS, t)
             val logged = entries.filter { it.day == t }.sumOf { it.kcal.toDouble() }.toFloat()
             val shares = H.shares(entries, t, com.mrboora.plate.data.Forecast.halfLoggedBelow(prof, kg))
@@ -533,7 +578,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         var proteinLow = false
         if (prof != null) {
             val kg = currentWeight.value ?: prof.weightKg
-            val targets = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value)
+            val targets = Nutrition.targets(prof.copy(weightKg = kg), _burnFactor.value, activityToday(prof, _weekBurn.value, _steps.value))
             val todays = history.filter { it.day == t }
             val logged = todays.sumOf { it.kcal.toDouble() }.toFloat()
             val shares = H.shares(history, t, com.mrboora.plate.data.Forecast.halfLoggedBelow(prof, kg))
