@@ -1,10 +1,11 @@
 {
-  "versionCode": 78,
-  "versionName": "2.16.4",
+  "versionCode": 79,
+  "versionName": "2.16.5",
   "notes": [
-    "Progress is back as it was, with brown instead of red for a bigger day",
-    "Keeps the clearer date row and everything else from 2.16.3"
+    "New bottom bar: Today, Add food, Progress, Profile, with a light pink bubble that slides to the tab you pick",
+    "Favourites: \"+ More\" shows all of them, and you can edit or hide any one",
+    "Progress colours are back as before: green good, red over, blue under"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
-  "sha256": "06d388ae2ad1b1fef8b2182a55574ba99627a3e96e7f7cc5660f02350e7a228e"
+  "sha256": "711faf0c414510abeb3aac801f0ef0c3523ecaf7ec5e42d1ebbe6a0841bcab60"
 }
