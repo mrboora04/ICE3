@@ -116,8 +116,8 @@ class NutrientsCardTest {
 
     /** Few foods with info: no single nutrient has 60%, so the short list says so. */
     @Test fun shortListEmpty() {
-        show(listOf(e("Dal", "fibre=8;iron=4"), e("Chicken wrap", "").copy(kcal = 500f), e("Samosa", "").copy(kcal = 400f)).map { it.copy(meal = Meal.LUNCH) } +
-            listOf(e("Tea", "calcium=20").copy(meal = Meal.DINNER)), hooks())
+        // every food has info (coverage 100%), but each nutrient is known for only a third of the kcal
+        show(listOf(e("Dal", "fibre=8"), e("Roti", "iron=2"), e("Paneer", "calcium=200")).map { it.copy(meal = Meal.LUNCH) }, hooks())
         rule.onNodeWithText("See nutrients").performClick(); save("nutrients_short_empty")
     }
 
