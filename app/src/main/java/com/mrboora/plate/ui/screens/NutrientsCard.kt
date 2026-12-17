@@ -138,7 +138,7 @@ fun NutrientsCard(
             Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 10.dp))
         }
         if (open && canOpen) {
-            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Today", "7 days", "30 days").forEachIndexed { i, label ->
                     FilterChip(range == i, { range = i }, { Text(label) }, Modifier.heightIn(min = 48.dp))
                 }
