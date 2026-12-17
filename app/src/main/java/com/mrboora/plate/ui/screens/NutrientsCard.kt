@@ -151,15 +151,32 @@ fun NutrientsCard(
                 listOf("From your food today", "From your food this week", "From your food this month")[range],
                 style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(top = 4.dp),
             )
-            Section("Getting enough")
-            NutrientsDay.NEEDS.forEach { m ->
-                Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
-                    else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "Enough on ${NutrientsDay.ofDays(it.enough[m] ?: 0, it.daysFor(m))}" } ?: "")
-            }
-            Section("Keep under")
-            NutrientsDay.LIMITS.forEach { m ->
-                Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
-                    else r?.let { if (it.daysFor(m) == 0) NutrientsDay.NO_INFO else "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: "")
+            val few = days > 0 && r != null && r.days < NutrientsDay.MIN_RANGE_DAYS
+            if (days > 0 && r == null) {
+                Spacer(Modifier.heightIn(min = 48.dp))
+            } else if (few) {
+                Text(NutrientsDay.FEW_DAYS, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
+            } else {
+                fun known(m: Micro) = if (days == 0) m.key in t.known else (r?.daysFor(m) ?: 0) > 0
+                // Only the ones with info, lowest first; the rest go on one grey line (design, Dec 16).
+                val needs = NutrientsDay.NEEDS.filter(::known).sortedBy { m ->
+                    if (days == 0) (t.totals[m.key] ?: 0f) / goals.target(m)
+                    else (r?.enough?.get(m) ?: 0).toFloat() / (r?.daysFor(m) ?: 1).coerceAtLeast(1)
+                }
+                Section("Getting enough")
+                needs.forEach { m ->
+                    Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
+                        else r?.let { "Enough on ${NutrientsDay.ofDays(it.enough[m] ?: 0, it.daysFor(m))}" } ?: "")
+                }
+                val limits = NutrientsDay.LIMITS.filter(::known)
+                if (limits.isNotEmpty()) Section("Keep under")
+                limits.forEach { m ->
+                    Line(NutrientsDay.name(m), goals.targetLine(m), if (days == 0) NutrientsDay.value(m, t, goals)
+                        else r?.let { "More than a day's worth on ${NutrientsDay.ofDays(it.over[m] ?: 0, it.daysFor(m))}" } ?: "")
+                }
+                NutrientsDay.noInfoLine((NutrientsDay.NEEDS + NutrientsDay.LIMITS).filterNot(::known))?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+                }
             }
             Option("Multivitamin", if (hooks.multiOn) Multivitamin.ON_LINE else Multivitamin.ADD_LINE, if (hooks.multiOn) "Remove" else "Add") {
                 hooks.onMulti(!hooks.multiOn)

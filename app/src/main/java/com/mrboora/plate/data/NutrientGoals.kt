@@ -24,7 +24,6 @@ class NutrientGoals(private val targets: Map<Micro, Float>, private val uppers: 
             m == Micro.SODIUM -> "under $amount a day"
             m == Micro.SUGARS || (m.limit && !personal) -> "Health Canada's $amount daily value"
             m.limit -> "under $amount a day for you"
-            m == Micro.VIT_D -> "from food only · $amount a day" + if (personal) " for you" else ""
             personal -> "$amount a day for you"
             else -> "$amount a day"
         }

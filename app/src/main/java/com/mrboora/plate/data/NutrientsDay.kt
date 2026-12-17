@@ -182,7 +182,30 @@ object NutrientsDay {
     fun amountLabel(f: FoodItem, amount: Float): String {
         val said = MealIdeas.amount(MealIdeas.Part(f, amount)).substringBefore(" · ")
         if (f.perItem) return "your $said"
-        val unit = if (Portions.isDrink(f)) said.replace(Regex("(\\d) g$"), "$1 ml") else said
+        val unit = if (Portions.isDrink(f)) cups(amount) ?: said.replace(Regex("(\\d) g$"), "$1 ml") else said
         return "$unit of your ${MealIdeas.shortName(f.name)}"
     }
+
+    /** Say a drink aloud in cups (250 ml) when it's a whole quarter: "1 cup", "½ cup", "1½ cups". */
+    fun cups(ml: Float): String? {
+        val q = (ml / 62.5f).roundToInt()
+        if (q <= 0 || kotlin.math.abs(q * 62.5f - ml) > 5f) return null
+        val whole = q / 4
+        val part = listOf("", "¼", "½", "¾")[q % 4]
+        val n = (if (whole > 0) "$whole" else "") + part
+        return "$n ${if (q <= 4) "cup" else "cups"}"
+    }
+
+    /** "zinc, iron and vitamins A, C, E, K, B6" for the nutrients with no info. */
+    fun noInfoLine(ms: List<Micro>): String? {
+        if (ms.isEmpty()) return null
+        val vit = ms.filter { it.label.startsWith("Vitamin ") }.map { it.label.removePrefix("Vitamin ") }
+        val other = ms.filter { !it.label.startsWith("Vitamin ") }.map { name(it).lowercase() }
+        val v = when (vit.size) { 0 -> null; 1 -> "vitamin ${vit[0]}"; else -> "vitamins ${vit.joinToString(", ")}" }
+        return "No info yet: " + (other + listOfNotNull(v)).joinToString(", ")
+    }
+
+    /** Fewer logged days than this and 7 / 30 days show one line instead of counts. */
+    const val MIN_RANGE_DAYS = 3
+    const val FEW_DAYS = "Counts show after 3 logged days."
 }

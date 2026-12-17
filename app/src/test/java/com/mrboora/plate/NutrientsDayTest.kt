@@ -82,7 +82,11 @@ class NutrientsDayTest {
         assertEquals(18f, woman.target(Micro.IRON), 0f)
         assertEquals(2000f * 0.1f / 9f, man.target(Micro.SAT_FAT), 0.01f)
         assertEquals("8 mg a day for you", man.targetLine(Micro.IRON))
-        assertEquals("from food only · 15 µg a day for you", man.targetLine(Micro.VIT_D))
+        assertEquals("15 µg a day for you", man.targetLine(Micro.VIT_D))
+        assertEquals("1 cup", NutrientsDay.cups(250f))
+        assertEquals("1½ cups", NutrientsDay.cups(375f))
+        assertNull(NutrientsDay.cups(330f))
+        assertEquals("No info yet: zinc, vitamins A, C", NutrientsDay.noInfoLine(listOf(Micro.ZINC, Micro.VIT_A, Micro.VIT_C)))
         assertEquals("under 2,300 mg a day", man.targetLine(Micro.SODIUM))
         assertEquals("Health Canada's 100 g daily value", man.targetLine(Micro.SUGARS))
         // Teens fall back to the label value.
