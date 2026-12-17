@@ -573,6 +573,28 @@ class ScreenshotTest {
         }
     }
 
+    /** 2.16.5 fix batch, for Boora's review: Moong Dal now weighed (cup 250 g, + My katori), and milk's sizes. */
+    @Test @Config(qualifiers = "w411dp-h1400dp-xxhdpi") fun fixBatchMoongDal() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.mrboora.plate.data.WaterContainers.addBowl(ctx, "Katori", 175)
+        val dal = java.io.File("src/main/assets/canada_restaurants.csv").readLines()
+            .mapNotNull { com.mrboora.plate.data.RestaurantFoods.parseCanadianLine(it) }.first { it.name == "Moong Dal" }
+        shot("fix_moong_dal") { com.mrboora.plate.ui.screens.AmountSheet(dal, onDismiss = {}, inline = true) { _, _ -> } }
+        reviewCopy("fix_moong_dal")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1400dp-xxhdpi") fun fixBatchMilk() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val milk = com.mrboora.plate.data.CanadianFoods(ctx).byName("Milk, fluid, partly skimmed, 2% M.F.")!!
+        shot("fix_milk_sizes") { com.mrboora.plate.ui.screens.AmountSheet(milk, onDismiss = {}, inline = true) { _, _ -> } }
+        reviewCopy("fix_milk_sizes")
+    }
+
+    private fun reviewCopy(name: String) {
+        val dir = java.io.File(System.getProperty("screenshots.dir") ?: "build/screenshots")
+        java.io.File(dir, "$name.png").copyTo(java.io.File(dir, "review/$name.png").also { it.parentFile?.mkdirs() }, true)
+    }
+
     @Test fun onboarding() = shot("onboarding") { OnboardingScreen {} }
 }
 
