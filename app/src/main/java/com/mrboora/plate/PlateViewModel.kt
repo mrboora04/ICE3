@@ -611,7 +611,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val I = com.mrboora.plate.data.MealIdeas
         val t = today()
         val real = I.realHistory(dao.entriesIn(t - I.HISTORY_DAYS, t))
-        val all = I.usualPlates(real, meal, foodOfRow(dao.allSaved().associateBy { it.key }))
+        val all = I.usualPlates(real, meal, food = foodOfRow(dao.allSaved().associateBy { it.key }))
             .sortedWith(compareByDescending<Pair<List<com.mrboora.plate.data.MealIdeas.Part>, Int>> { it.second }.thenBy { I.nameOf(it.first) })
             .map { (parts, _) -> com.mrboora.plate.data.MealIdeas.Idea(I.nameOf(parts), com.mrboora.plate.data.MealIdeas.Kind.USUAL, parts, parts, false, "your usual") }
         com.mrboora.plate.data.Favourites.apply(meal, all, com.mrboora.plate.data.Favourites.load(getApplication()))
@@ -704,7 +704,8 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val t = today()
         val food = foodOfRow(dao.allSaved().associateBy { it.key })
         val rows = dao.entriesIn(t - 1, t - 1).filter { it.meal == Meal.DINNER && it.unit != com.mrboora.plate.data.MissedDays.UNIT && it.grams > 0f }
-        rows.mapNotNull { e -> food(e)?.let { com.mrboora.plate.data.MealIdeas.Part(it, e.grams) } }
+        val I = com.mrboora.plate.data.MealIdeas
+        rows.mapNotNull { e -> food(e)?.let { com.mrboora.plate.data.MealIdeas.Part(it, I.weighed(e, it).grams) } }.takeIf { I.isDinner(it) }.orEmpty()
     }
 
     /** "Clear leftovers": the pot is gone at once. */

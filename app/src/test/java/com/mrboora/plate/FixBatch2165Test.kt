@@ -69,8 +69,34 @@ class FixBatch2165Test {
         val h = (1..4).flatMap { listOf(e(day - it, Meal.DINNER, dessert, 2000f)) } +
             (5..8).flatMap { listOf(e(day - it, Meal.DINNER, timmies, 1f)) } +
             (9..12).flatMap { listOf(e(day - it, Meal.DINNER, dal, 250f)) }
-        val names = MealIdeas.usualPlates(h, Meal.DINNER) { foods[it.name] }.map { it.first.first().food.name }
+        val names = MealIdeas.usualPlates(h, Meal.DINNER, cookedOnly = true) { foods[it.name] }.map { it.first.first().food.name }
         assertEquals(listOf("Dal"), names)
+        // Favourites keep the restaurant order, still not the 2 kg batch.
+        val favs = MealIdeas.usualPlates(h, Meal.DINNER) { foods[it.name] }.map { it.first.first().food.name }
+        assertEquals(setOf("Dal", "Farmer's Wrap"), favs.toSet())
+    }
+
+    @Test fun aDalLoggedByThePieceIsNotOneGram() {
+        val counted = FoodItem("Moong Dal", "Indian Dishes", 187f, 12f, 28f, 2.5f, 200f, perItem = true)
+        val weighed = FoodItem("Moong Dal", "Indian Dishes", 74.8f, 4.8f, 11.2f, 1f, 250f)
+        val old = e(day - 1, Meal.DINNER, counted, 1f)
+        val plate = MealIdeas.usualPlates(listOf(old), Meal.DINNER) { weighed }.single().first.single()
+        assertEquals(250f, plate.amount, 0.1f)
+        assertEquals(187f, plate.kcal, 1f)
+    }
+
+    @Test fun aBananaIsNotDinner() {
+        val banana = FoodItem("Banana", "", 89f, 1.1f, 23f, 0.3f, 120f, servingLabel = "1 medium")
+        val dal = FoodItem("Dal (lentil curry)", "", 116f, 7f, 15f, 3f, 200f)
+        assertFalse(MealIdeas.isDinner(listOf(MealIdeas.Part(banana, 300f))))
+        assertTrue(MealIdeas.isDinner(listOf(MealIdeas.Part(dal, 200f))))
+    }
+
+    @Test fun outsideCanadaAndTheUsMenusSayWhoseTheyAre() {
+        val mac = FoodItem("Big Mac", "McDonald's", 570f, 24f, 46f, 33f, perItem = true, origin = Sources.MENU, countries = setOf("CA"))
+        assertEquals("CA version", com.mrboora.plate.data.Country.versionLabel(mac, "IN"))
+        assertNull(com.mrboora.plate.data.Country.versionLabel(mac, "CA"))
+        assertTrue(Sources.otherCountryNote(listOf(mac), "IN")!!.startsWith("Plate has no menus for India yet. Showing the Canadian one"))
     }
 
     @Test fun amountsSayPlurals() {

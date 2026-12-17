@@ -88,7 +88,7 @@ fun MealIdeasCard(meal: Meal, onDone: (name: String, since: Long) -> Unit) {
         Column {
             Text("Not sure what to make?", style = MaterialTheme.typography.titleMedium)
             Text(
-                if (ranked.first().kind == MealIdeas.Kind.START) "A few ideas to start with" else "Ideas from dishes you already cook",
+                if (ranked.first().kind == MealIdeas.Kind.START) "A few ideas to start with" else "From what you cook, and Plate's home recipes",
                 style = MaterialTheme.typography.bodySmall, color = c.muted,
             )
         }

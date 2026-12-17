@@ -82,7 +82,11 @@ object Sources {
      * "No Canadian menu for this. Showing the US version, which can differ in size and recipe."
      */
     fun otherCountryNote(rows: List<FoodItem>, user: String): String? {
-        if (user !in Country.WITH_MENUS) return null
+        if (user.isEmpty()) return null
+        if (user !in Country.WITH_MENUS) {
+            val from = rows.firstOrNull { Country.versionLabel(it, user) != null }?.countries?.sorted()?.first() ?: return null
+            return "Plate has no menus for ${Country.name(user)} yet. Showing the ${adjective(from)} one, which can differ in size and recipe."
+        }
         val menus = rows.filter { it.origin == MENU || (it.origin == "USDA" && it.source == FoodItem.Source.BUILT_IN) }
         val foreign = menus.filter { Country.versionLabel(it, user) != null }
         if (foreign.isEmpty()) return null

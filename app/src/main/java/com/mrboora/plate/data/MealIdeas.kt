@@ -142,16 +142,32 @@ object MealIdeas {
 
     private fun median(xs: List<Float>) = xs.sorted().let { s -> if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2f }
 
-    /**
-     * Usual plates for [meal]: each main (the biggest food of a sitting) with its most frequent
-     * partner, at the person's median amounts. [food] finds the food for a diary row.
-     */
     private val COOKED = setOf(AddHabit.HOME, AddHabit.POT)
     /** Above these, one logged amount is a batch, not a sitting: not offered as "your usual". */
     const val MAX_PLATE_KCAL = 1500f
     const val MAX_PLATE_G = 1200f
 
-    fun usualPlates(entries: List<FoodEntry>, meal: Meal, food: (FoodEntry) -> FoodItem?): List<Pair<List<Part>, Int>> {
+    /**
+     * A row logged by the piece ("1 ×") for a food that is weighed now, in grams. Indian dishes used to
+     * be counted; without this, an old "1 ×" of dal would be offered again as 1 g.
+     */
+    fun weighed(e: FoodEntry, food: FoodItem?): FoodEntry =
+        if (e.unit == "item" && food != null && !food.perItem && food.servingG > 0f) e.copy(grams = e.grams * food.servingG, unit = "g") else e
+
+    /** Last night's dinner is offered again only if it was a meal: two bananas aren't (2.16.5 test). */
+    const val MIN_DINNER_KCAL = 300f
+    fun isDinner(parts: List<Part>): Boolean =
+        parts.sumOf { it.kcal.toDouble() } >= MIN_DINNER_KCAL || parts.any { it.food.brand.isNotBlank() || Portions.bowl(it.food) != null }
+
+    /**
+     * Usual plates for [meal]: each main (the biggest food of a sitting) with its most frequent
+     * partner, at the person's median amounts. [food] finds the food for a diary row. [cookedOnly]
+     * is for ideas of what to make; favourites keep restaurant orders, drinks and packaged foods.
+     */
+    fun usualPlates(
+        rawEntries: List<FoodEntry>, meal: Meal, cookedOnly: Boolean = false, food: (FoodEntry) -> FoodItem?,
+    ): List<Pair<List<Part>, Int>> {
+        val entries = rawEntries.map { weighed(it, food(it)) }
         val pairs = pairings(entries)
         val sit = sittings(entries, meal)
         val mains = sit.mapNotNull { s -> s.maxByOrNull { it.kcal } }.groupBy(::key)
@@ -160,7 +176,7 @@ object MealIdeas {
             val mainFood = food(main) ?: return@mapNotNull null
             // "Ideas from dishes you already cook": restaurant orders and packaged foods aren't cooked here
             // (2.16.5 test: a Tim Hortons sandwich and double double showed as "your usual").
-            if (AddHabit.kindOf(mainFood) !in COOKED) return@mapNotNull null
+            if (cookedOnly && main.kind.ifEmpty { AddHabit.kindOf(mainFood) } !in COOKED) return@mapNotNull null
             val mainAmt = median(rows.map { it.grams })
             // A whole tray or pot logged once isn't a portion (2.16.5 test: "Dessert · 2000 g · your usual").
             if (mainFood.kcalFor(mainAmt) > MAX_PLATE_KCAL || (!mainFood.perItem && mainAmt > MAX_PLATE_G)) return@mapNotNull null
@@ -211,7 +227,7 @@ object MealIdeas {
         now: Long,
     ): List<Idea> {
         val real = realHistory(history)
-        val plates = usualPlates(real, meal, food)
+        val plates = usualPlates(real, meal, cookedOnly = true, food = food)
         val maxSeen = plates.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
         val recent = real.filter { now - it.createdAt < RECENT_MS }.map { it.name.lowercase().trim() }.toSet()
 

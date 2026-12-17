@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +51,13 @@ import com.mrboora.plate.ui.theme.Plate
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LabelFormScreen(barcode: String, onDismiss: () -> Unit, onSave: (FoodItem) -> Unit) {
+fun LabelFormScreen(
+    barcode: String,
+    onDismiss: () -> Unit,
+    /** Tests and screenshots: draw the form in place, without the dialog window. */
+    inline: Boolean = false,
+    onSave: (FoodItem) -> Unit,
+) {
     val c = Plate.colors
     var name by rememberSaveable { mutableStateOf("") }
     var brand by rememberSaveable { mutableStateOf("") }
@@ -67,8 +75,8 @@ fun LabelFormScreen(barcode: String, onDismiss: () -> Unit, onSave: (FoodItem) -
     // The adds-up check stays quiet unless it fails.
     val off = food != null && p.isNotBlank() && cb.isNotBlank() && f.isNotBlank() &&
         NutritionCheck.fit(food.kcal100, food.protein100, food.carbs100, food.fat100) != NutritionCheck.Fit.OK
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(c.ground).statusBarsPadding().imePadding()) {
+    val content: @Composable () -> Unit = {
+        Column(Modifier.fillMaxSize().background(c.ground).statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
                 IconButton(onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 Column {
@@ -85,13 +93,16 @@ fun LabelFormScreen(barcode: String, onDismiss: () -> Unit, onSave: (FoodItem) -
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(brand, { brand = it }, label = { Text("Brand (if any)") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(serving, { serving = it }, label = { Text("Serving") }, singleLine = true,
+                    OutlinedTextField(serving, { serving = it }, label = { Text("Serving size", maxLines = 1) }, singleLine = true,
+                        suffix = { Text(if (ml) "ml" else "g") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(0.7f))
                 }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(!ml, { ml = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("g") }
                     SegmentedButton(ml, { ml = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("ml") }
                 }
+                // Labels that print their numbers per 100 g or 100 ml: one tap fills the serving.
+                FilterChip(servingN == 100f, { serving = "100" }, { Text(if (ml) "My label says per 100 ml" else "My label says per 100 g") })
                 @Composable
                 fun box(label: String, v: String, set: (String) -> Unit, m: Modifier) = OutlinedTextField(
                     v, set, label = { Text(label, maxLines = 1) }, singleLine = true,
@@ -114,4 +125,8 @@ fun LabelFormScreen(barcode: String, onDismiss: () -> Unit, onSave: (FoodItem) -
             }
         }
     }
+    // The form pads for the phone's bars itself. Left to the dialog, the window kept the screen's full
+    // height but started below the status bar, so "Save and add" was off the bottom (2.16.5 test).
+    if (inline) content()
+    else Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { content() }
 }

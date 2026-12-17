@@ -343,7 +343,7 @@ private fun AddFoodBody(
             lookupBarcode(code).fold(
                 onSuccess = { found ->
                     if (found != null) { scanMsg = null; picked = found }
-                    else { unknownCode = code; scanMsg = "Barcode $code isn't in Open Food Facts yet. Tap Create to add it yourself." }
+                    else { unknownCode = code; scanMsg = "Barcode $code isn't in Open Food Facts yet. You can add it from its label." }
                 },
                 onFailure = { scanMsg = "Couldn't look up barcode $code. Check your connection." },
             )
@@ -553,9 +553,9 @@ private fun AddFoodBody(
                         PlateCard(padding = 14.dp) {
                             Text(msg, style = MaterialTheme.typography.bodyMedium)
                             Row {
-                                TextButton({ scanMsg = null; showCreate = true }) { Text("Create") }
+                                TextButton({ scanMsg = null; showCreate = true }) { Text("Add this food") }
                                 // (with a code: the label form below, not the restaurant form)
-                                TextButton({ scanMsg = null; showBarcode = true }) { Text("Type the number") }
+                                TextButton({ scanMsg = null; showBarcode = true }) { Text("Fix the number") }
                                 TextButton({ scanMsg = null }) { Text("Dismiss") }
                             }
                         }
@@ -1141,8 +1141,10 @@ internal fun AmountSheet(
                 myBowls.forEach { b -> FilterChip(g == b.grams, { text = b.grams.clean() }, label = { Text("${b.name} · ${b.grams.clean()} g") }) }
                 if (myBowls.isEmpty()) {
                     Portions.bowl(food)?.takeIf { it != serving }?.let { b -> FilterChip(g == b, { text = b.clean() }, label = { Text("1 bowl · ${b.clean()} g") }) }
-                    if (Portions.bowl(food) != null) AssistChip({ addingBowl = true }, label = { Text("+ My bowl") })
                 }
+                // Stays after the first bowl, so a second one can be added here too.
+                if (Portions.bowl(food) != null && myBowls.size < com.mrboora.plate.data.WaterContainers.MAX)
+                    AssistChip({ addingBowl = true }, label = { Text(if (myBowls.isEmpty()) "+ My bowl" else "+ Bowl") })
                 if (!drink) listOf(50f, 100f, 200f).filter { it != serving }.forEach { v ->
                     FilterChip(g == v, { text = v.clean() }, label = { Text("${v.clean()} g") })
                 }
@@ -1219,14 +1221,17 @@ internal fun AmountSheet(
                 Box {
                     var moving by remember { mutableStateOf(false) }
                     TextButton({ moving = true }, contentPadding = PaddingValues(0.dp)) { Text("Move to another meal", color = c.ink) }
-                    androidx.compose.material3.DropdownMenu(moving, { moving = false }) {
+                    androidx.compose.material3.DropdownMenu(
+                        moving, { moving = false }, shape = RoundedCornerShape(16.dp), containerColor = c.track,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, c.muted.copy(alpha = 0.4f)),
+                    ) {
                         Meal.entries.filter { it != editing.meal }.forEach { m ->
                             androidx.compose.material3.DropdownMenuItem({ Text(m.label) }, { moving = false; editing.onMove(m) })
                         }
                     }
                 }
                 TextButton(editing.onRemove, contentPadding = PaddingValues(0.dp)) {
-                    Text("Remove from ${editing.meal.label.lowercase()}", color = androidx.compose.ui.graphics.Color(0xFFA3261E))
+                    Text("Remove from ${editing.meal.label.lowercase()}", color = c.over)
                 }
             }
             // Drinks: one plain line in place of the long ml note and the source table; the table opens on tap.
