@@ -37,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.mrboora.plate.data.Barcodes
 import com.mrboora.plate.data.FoodItem
 import com.mrboora.plate.data.NutritionCheck
@@ -125,8 +123,6 @@ fun LabelFormScreen(
             }
         }
     }
-    // The form pads for the phone's bars itself. Left to the dialog, the window kept the screen's full
-    // height but started below the status bar, so "Save and add" was off the bottom (2.16.5 test).
     if (inline) content()
-    else Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { content() }
+    else com.mrboora.plate.ui.components.FullScreenDialog(onDismiss) { content() }
 }

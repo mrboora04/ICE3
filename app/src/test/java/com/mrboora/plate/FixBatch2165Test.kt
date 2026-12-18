@@ -85,6 +85,14 @@ class FixBatch2165Test {
         assertEquals(187f, plate.kcal, 1f)
     }
 
+    @Test fun aSecondBowlDoesNotReplaceTheFirst() {
+        val katori = WaterContainers.Container("Katori", 125, bowl = true)
+        val bowl = WaterContainers.Container("Bowl", 250, bowl = true)
+        assertEquals("Katori", WaterContainers.freeBowlName(emptyList()))
+        assertEquals("Bowl", WaterContainers.freeBowlName(listOf(katori)))
+        assertEquals("Bowl 2", WaterContainers.freeBowlName(listOf(katori, bowl)))
+    }
+
     @Test fun aBananaIsNotDinner() {
         val banana = FoodItem("Banana", "", 89f, 1.1f, 23f, 0.3f, 120f, servingLabel = "1 medium")
         val dal = FoodItem("Dal (lentil curry)", "", 116f, 7f, 15f, 3f, 200f)
@@ -96,6 +104,8 @@ class FixBatch2165Test {
         val mac = FoodItem("Big Mac", "McDonald's", 570f, 24f, 46f, 33f, perItem = true, origin = Sources.MENU, countries = setOf("CA"))
         assertEquals("CA version", com.mrboora.plate.data.Country.versionLabel(mac, "IN"))
         assertNull(com.mrboora.plate.data.Country.versionLabel(mac, "CA"))
+        // A home dish has no country version.
+        assertNull(com.mrboora.plate.data.Country.versionLabel(mac.copy(name = "Moong Dal", brand = "Indian Dishes"), "US"))
         assertTrue(Sources.otherCountryNote(listOf(mac), "IN")!!.startsWith("Plate has no menus for India yet. Showing the Canadian one"))
     }
 

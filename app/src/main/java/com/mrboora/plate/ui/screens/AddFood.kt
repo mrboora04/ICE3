@@ -343,7 +343,7 @@ private fun AddFoodBody(
             lookupBarcode(code).fold(
                 onSuccess = { found ->
                     if (found != null) { scanMsg = null; picked = found }
-                    else { unknownCode = code; scanMsg = "Barcode $code isn't in Open Food Facts yet. You can add it from its label." }
+                    else { unknownCode = code; scanMsg = notFound(code) }
                 },
                 onFailure = { scanMsg = "Couldn't look up barcode $code. Check your connection." },
             )
@@ -555,7 +555,7 @@ private fun AddFoodBody(
                             Row {
                                 TextButton({ scanMsg = null; showCreate = true }) { Text("Add this food") }
                                 // (with a code: the label form below, not the restaurant form)
-                                TextButton({ scanMsg = null; showBarcode = true }) { Text("Fix the number") }
+                                TextButton({ scanMsg = null; showBarcode = true }) { Text(if (unknownCode == null) "Type the number" else "Fix the number") }
                                 TextButton({ scanMsg = null }) { Text("Dismiss") }
                             }
                         }
@@ -812,7 +812,10 @@ private fun AddFoodBody(
     }
     }
     if (showBarcode) {
-        BarcodeDialog(lookupBarcode, onDismiss = { showBarcode = false }) { found ->
+        BarcodeDialog(lookupBarcode, onDismiss = { showBarcode = false }, onMissing = { code ->
+            // Same next step as a scan that found nothing: add it from the label, barcode kept.
+            showBarcode = false; unknownCode = code; scanMsg = notFound(code)
+        }) { found ->
             showBarcode = false
             pickedFrom = null; picked = found
         }
@@ -1270,8 +1273,10 @@ private fun Num(label: String, v: Float, unit: String = "", unknown: Boolean = f
     }
 }
 
+private fun notFound(code: String) = "Barcode $code isn't in Open Food Facts yet. You can add it from its label."
+
 @Composable
-private fun BarcodeDialog(lookup: suspend (String) -> Result<FoodItem?>, onDismiss: () -> Unit, onFound: (FoodItem) -> Unit) {
+private fun BarcodeDialog(lookup: suspend (String) -> Result<FoodItem?>, onDismiss: () -> Unit, onMissing: (String) -> Unit, onFound: (FoodItem) -> Unit) {
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1297,7 +1302,7 @@ private fun BarcodeDialog(lookup: suspend (String) -> Result<FoodItem?>, onDismi
                     busy = true; msg = null
                     scope.launch {
                         lookup(code).fold(
-                            onSuccess = { if (it != null) onFound(it) else msg = "Not found in Open Food Facts. Try Create instead." },
+                            onSuccess = { if (it != null) onFound(it) else onMissing(code) },
                             onFailure = { msg = "Couldn't reach Open Food Facts." },
                         )
                         busy = false
@@ -1470,7 +1475,9 @@ internal fun PortionHelper(food: FoodItem, current: Float?, onPick: (Float) -> U
 @Composable
 fun MyBowlDialog(onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
     val u = com.mrboora.plate.ui.components.LocalUnits.current
-    var name by remember { mutableStateOf("Katori") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // A name that is free: saving under a taken one replaces that bowl.
+    var name by remember { mutableStateOf(com.mrboora.plate.data.WaterContainers.freeBowlName(com.mrboora.plate.data.WaterContainers.load(context))) }
     var size by remember { mutableStateOf("") }
     val ml = size.toNumber()?.let(u::mlFrom)?.takeIf { it in 20..3000 }
     AlertDialog(

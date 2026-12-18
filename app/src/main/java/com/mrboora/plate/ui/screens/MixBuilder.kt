@@ -47,8 +47,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.mrboora.plate.data.FoodItem
 import com.mrboora.plate.data.Mix
 import com.mrboora.plate.ui.components.Eyebrow
@@ -501,7 +499,7 @@ fun ShakeBuilder(
         }
     }
     if (preview != null) content()
-    else Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { content() }
+    else com.mrboora.plate.ui.components.FullScreenDialog(onDismiss) { content() }
 }
 
 /** − n + for small whole numbers. */

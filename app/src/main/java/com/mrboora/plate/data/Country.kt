@@ -46,8 +46,10 @@ object Country {
     /** "US version" on a row from another country's menu or shelves; null for the person's own country. */
     fun versionLabel(food: FoodItem, user: String): String? {
         if (food.countries.isEmpty() || user in food.countries) return null
+        // Home dishes (dal, sabji) are the same everywhere.
+        if (food.brand == RestaurantFoods.BOWL_DISHES) return null
         // Where Plate has no menus at all, say whose restaurant menu this is; other foods stay plain.
-        if (user !in WITH_MENUS && (user.isEmpty() || food.origin != Sources.MENU)) return null
+        if (user !in WITH_MENUS && (user.isEmpty() || food.origin !in setOf(Sources.MENU, Sources.PLATE))) return null
         return "${food.countries.sorted().first()} version"
     }
 

@@ -44,6 +44,12 @@ object WaterContainers {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, encode(drinks(list).take(MAX) + bowls(list).take(MAX))).apply()
     }
 
+    /** "Katori", then "Bowl", "Bowl 2"...: the first one not used by a saved bowl. */
+    fun freeBowlName(saved: List<Container>): String {
+        val taken = bowls(saved).map { it.name.trim().lowercase() }.toSet()
+        return (sequenceOf("Katori", "Bowl") + generateSequence(2) { it + 1 }.map { "Bowl $it" }).first { it.lowercase() !in taken }
+    }
+
     /** Adds one bowl (or replaces the one with the same name). */
     fun addBowl(c: Context, name: String, ml: Int): List<Container> {
         val all = load(c).filterNot { it.bowl && it.name.equals(name, ignoreCase = true) } + Container(name, ml, true)
