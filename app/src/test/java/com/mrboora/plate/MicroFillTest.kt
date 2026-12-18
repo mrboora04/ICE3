@@ -1,0 +1,52 @@
+package com.mrboora.plate
+
+import com.mrboora.plate.data.FoodCatalog
+import com.mrboora.plate.data.FoodEntry
+import com.mrboora.plate.data.FoodItem
+import com.mrboora.plate.data.Meal
+import com.mrboora.plate.data.MicroFill
+import com.mrboora.plate.data.Mix
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 2.16.8 test: a month of logging, and the Nutrients card said "Counted from 0 of 6 foods". */
+class MicroFillTest {
+    private val banana = FoodCatalog.foods.first { it.name == "Banana" }
+
+    private fun row(f: FoodItem, amount: Float, unit: String = "g", micros: String = "") =
+        FoodEntry(day = 1, meal = Meal.SNACK, name = f.name, brand = f.brand, grams = amount, kcal = f.kcalFor(if (unit == "item" && !f.perItem) amount * f.servingG else amount),
+            protein = 0f, carbs = 0f, fat = 0f, unit = unit, micros = micros)
+
+    @Test fun everydayFoodsHaveTheirTwinsMicros() {
+        assertTrue(banana.micros.isNotEmpty())
+        assertEquals(358f, banana.micros.getValue("potassium"), 0.5f)
+    }
+
+    @Test fun oldRowsGetMicrosScaledToTheirCalories() {
+        val filled = MicroFill.fill(row(banana, 120f)) { banana }
+        assertEquals(358f * 1.2f, filled.microsMap.getValue("potassium"), 1f)
+        // Logged as 1 item of a per-100 g food: same as 120 g.
+        val item = MicroFill.fill(row(banana, 1f, unit = "item")) { banana }
+        assertEquals(358f * 1.2f, item.microsMap.getValue("potassium"), 1f)
+    }
+
+    @Test fun rowsThatHaveMicrosOrNoMatchStayAsTheyAre() {
+        val has = row(banana, 120f, micros = "fibre=9")
+        assertEquals(has, MicroFill.fill(has) { banana })
+        val none = row(FoodItem("Chicken wrap", "Osmow's", 250f, 10f, 20f, 12f, perItem = true), 1f, unit = "item")
+        assertEquals("", MicroFill.fill(none) { null }.micros)
+    }
+
+    @Test fun homemadeDishesAddUpTheirIngredients() {
+        val rice = FoodItem("Rice", "", 130f, 2.7f, 28f, 0.3f, micros = mapOf("iron" to 0.2f, "fibre" to 0.4f))
+        val dal = FoodItem("Lentils", "", 116f, 9f, 20f, 0.4f, micros = mapOf("iron" to 3.3f, "fibre" to 7.9f))
+        val ghee = FoodItem("Ghee", "", 900f, 0f, 0f, 100f) // no micros, 9 g = 81 kcal of 521
+        val dish = Mix.build("Dal rice", listOf(Mix.Part(rice, 200f), Mix.Part(dal, 200f), Mix.Part(ghee, 9f)), servings = 2)
+        assertEquals((0.4f + 6.6f) / 2, dish.micros.getValue("iron"), 0.01f)
+        // Too much of the dish unknown: the nutrient is left out rather than shown low.
+        val heavy = Mix.build("Ghee rice", listOf(Mix.Part(rice, 100f), Mix.Part(ghee, 30f)), servings = 1)
+        assertFalse("iron" in heavy.micros)
+    }
+}

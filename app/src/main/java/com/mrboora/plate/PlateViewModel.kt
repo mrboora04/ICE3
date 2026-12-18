@@ -171,6 +171,22 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     val entries: StateFlow<List<FoodEntry>> = _day.flatMapLatest { dao.entries(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The diary day's rows with vitamins and minerals looked up where they were logged without them. */
+    val nutrientEntries: StateFlow<List<FoodEntry>> = combine(entries, dao.savedFoods()) { e, saved ->
+        val find = microSource(saved)
+        e.map { com.mrboora.plate.data.MicroFill.fill(it, find) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Where a row's micros can come from: the saved food, Plate's everyday list, or Health Canada by name. */
+    private fun microSource(saved: List<com.mrboora.plate.data.SavedFood>): (FoodEntry) -> FoodItem? {
+        val byKey = saved.filter { it.micros.isNotBlank() }.associateBy { it.key }
+        return { e ->
+            byKey[com.mrboora.plate.data.MicroFill.key(e)]?.toItem()
+                ?: FoodCatalog.foods.firstOrNull { it.name == e.name && it.micros.isNotEmpty() }
+                ?: (if (e.brand.isBlank()) canadian.byName(e.name) else null)
+        }
+    }
+
     val waterMl: StateFlow<Int> = _day.flatMapLatest { d -> dao.water(d).map { it?.ml ?: 0 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -664,7 +680,10 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun nutrientRange(days: Int, goals: com.mrboora.plate.data.NutrientGoals): com.mrboora.plate.data.NutrientsDay.Range = withContext(Dispatchers.Default) {
         val t = today()
-        com.mrboora.plate.data.NutrientsDay.range(dao.entriesIn(t - days + 1, t), t, days, goals, multivitamin, _nutrientSettings.value.multiSince)
+        run {
+            val find = microSource(dao.allSaved())
+            com.mrboora.plate.data.NutrientsDay.range(dao.entriesIn(t - days + 1, t).map { com.mrboora.plate.data.MicroFill.fill(it, find) }, t, days, goals, multivitamin, _nutrientSettings.value.multiSince)
+        }
     }
 
     /**

@@ -46,8 +46,27 @@ object Mix {
             source = FoodItem.Source.CUSTOM,
             perItem = true,
             estimated = "k",
+            micros = micros(parts).mapValues { it.value / n },
         )
     }
+
+    /**
+     * The batch's vitamins and minerals, from its ingredients (2.16.8 test: every homemade dish showed
+     * "no info"). A nutrient counts only when the ingredients that list it hold at least [KNOWN_SHARE] of
+     * the batch's calories, so a missing ingredient can't quietly make it look low.
+     */
+    fun micros(parts: List<Part>): Map<String, Float> {
+        val kcal = parts.sumOf { it.kcal.toDouble() }.toFloat()
+        if (kcal <= 0f) return emptyMap()
+        val keys = parts.flatMap { it.food.micros.keys }.toSet()
+        return keys.mapNotNull { k ->
+            val known = parts.filter { k in it.food.micros }
+            if (known.sumOf { it.kcal.toDouble() }.toFloat() < KNOWN_SHARE * kcal) return@mapNotNull null
+            k to known.sumOf { p -> (p.food.micros.getValue(k) * if (p.food.perItem) p.grams else p.grams / 100f).toDouble() }.toFloat()
+        }.toMap()
+    }
+
+    const val KNOWN_SHARE = 0.9f
 
     /** "Banana & mixed berry shake". */
     fun shakeName(fruits: List<String>): String {

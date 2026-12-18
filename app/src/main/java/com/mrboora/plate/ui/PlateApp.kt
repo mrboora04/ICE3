@@ -116,6 +116,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
     val targets = vm.targets.collectAsStateWithLifecycle().value ?: Nutrition.targets(profile)
     val day by vm.day.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val nutrientEntries by vm.nutrientEntries.collectAsStateWithLifecycle()
     val water by vm.waterMl.collectAsStateWithLifecycle()
     val weights by vm.weights.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
@@ -422,7 +423,7 @@ private fun Main(vm: PlateViewModel, profile: Profile) {
                             }
                             val eaten = entries.filter { it.unit != com.mrboora.plate.data.MissedDays.UNIT }.sumOf { it.kcal.toDouble() }.toFloat()
                             val goals = remember(targets.kcal, profile) { vm.nutrientGoals(targets.kcal) }
-                            com.mrboora.plate.ui.screens.NutrientsCard(entries, day == PlateViewModel.today(), targets.kcal - eaten, goals, hooks, pad)
+                            com.mrboora.plate.ui.screens.NutrientsCard(nutrientEntries, day == PlateViewModel.today(), targets.kcal - eaten, goals, hooks, pad)
                         } else if (day == PlateViewModel.today()) {
                             var justHid by remember { mutableStateOf(false) }
                             val hidden by com.mrboora.plate.data.NutrientsShown.hidden
