@@ -166,7 +166,9 @@ private fun IdeaSheet(idea: MealIdeas.Idea, onDismiss: () -> Unit, onClear: (() 
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (idea.fits) FilterChip(onFits, { idea.sized.forEachIndexed { i, s -> amounts[i] = s.amount } }, { Text("Fits your day") })
-                FilterChip(onUsual, { idea.usual.forEachIndexed { i, u -> amounts[i] = u.amount } }, { Text("Your usual") })
+                // A recipe idea was never eaten, so it has no "usual" to go back to (finding AC).
+                if (idea.kind == MealIdeas.Kind.USUAL || idea.kind == MealIdeas.Kind.LEFTOVER)
+                    FilterChip(onUsual, { idea.usual.forEachIndexed { i, u -> amounts[i] = u.amount } }, { Text("Your usual") })
             }
             Button({ onAdd(parts) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(56.dp)) {
                 Text("Add ${idea.name.replaceFirstChar { it.lowercase() }}")

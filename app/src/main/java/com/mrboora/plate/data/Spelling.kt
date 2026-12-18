@@ -75,6 +75,13 @@ object Spelling {
      */
     fun enough(score: Int, terms: Int): Boolean = score == terms || (terms >= 3 && score >= terms - 1)
 
+    /** Whether one of [names] has every word of [query], as typed or a little wrong (then no "Did you mean"). */
+    fun foundAll(query: String, names: List<String>): Boolean {
+        val terms = words(query)
+        if (terms.isEmpty()) return false
+        return names.any { matched(it.lowercase().replace("'", ""), terms) == terms.size }
+    }
+
     /** Numbers in a request or a name, as whole tokens: "6% beer" → ["6"], "9.6%" → ["9.6"]. */
     fun numbers(text: String): List<String> = Regex("""\d+(?:\.\d+)?""").findAll(text).map { it.value }.toList()
 
@@ -107,7 +114,8 @@ object Spelling {
                 .filter { abs(it.length - t.length) <= limit }
                 .map { it to distance(t, it) }
                 .filter { it.second <= limit }
-                .minWithOrNull(compareBy({ it.second }, { abs(it.first.length - t.length) }))
+                // On a tie, a word with the same first letter: "mong" → "moong", not "long".
+                .minWithOrNull(compareBy({ it.second }, { if (it.first.first() == t.first()) 0 else 1 }, { abs(it.first.length - t.length) }, { it.first }))
             if (best != null) { changed = true; best.first } else t
         }
         return if (changed) fixed.joinToString(" ") else null

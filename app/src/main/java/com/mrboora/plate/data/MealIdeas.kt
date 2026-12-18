@@ -280,10 +280,26 @@ object MealIdeas {
 
     private val UNITS = setOf("cup", "bowl", "glass", "plate", "can", "bottle", "piece", "slice", "katori", "serving", "portion", "spoon")
 
-    /** "2 cup" → "2 cups"; only plain measure words, so "2 roti" and "1 sandwich, 1 Medium" stay as said. */
+    private val SIZES = setOf("small", "medium", "large", "big", "extra-large")
+
+    /**
+     * "2 cup" → "2 cups", "2½ medium banana" → "2½ medium bananas". Only plain measure words, or a
+     * "small/medium/large <thing>" label, so "2 roti" and "1 sandwich, 1 Medium" stay as said.
+     */
     fun plural(word: String, n: Float): String {
-        if (n <= 1.01f || word.lowercase() !in UNITS) return word
-        return if (word.endsWith("s")) "${word}es" else "${word}s"
+        if (n <= 1.01f) return word
+        val w = word.trim().split(" ")
+        val last = w.last()
+        val sized = w.size == 2 && w[0].lowercase() in SIZES && last.all { it.isLetter() }
+        if (!sized && word.lowercase() !in UNITS) return word
+        val l = last.lowercase()
+        val many = when {
+            l.endsWith("s") || l.endsWith("sh") || l.endsWith("ch") || l.endsWith("x") -> "${last}es"
+            l.endsWith("o") && sized -> "${last}es"
+            l.endsWith("y") && l.length > 1 && l[l.length - 2] !in "aeiou" -> last.dropLast(1) + "ies"
+            else -> "${last}s"
+        }
+        return (w.dropLast(1) + many).joinToString(" ")
     }
 
     /** The amount said aloud: "2 roti", "¾ bowl · 150 g", "160 g". */

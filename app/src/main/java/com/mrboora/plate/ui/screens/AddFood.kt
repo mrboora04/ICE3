@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -418,7 +419,10 @@ private fun AddFoodBody(
         online = emptyList()
         onlineState = null
         // A description of a homemade mix isn't a typo: don't "correct" it.
-        suggestion = if (query.trim().length >= 3 && mine.isEmpty() && local.size < 3 && !com.mrboora.plate.data.MixParser.looksLikeMix(query)) didYouMean(query)
+        // Not when a result already has the words, even typed a little wrong (2.16.8 test: "mong dal"
+        // found Moong Dal and still asked "Did you mean long dal?").
+        suggestion = if (query.trim().length >= 3 && mine.isEmpty() && local.size < 3 && !com.mrboora.plate.data.MixParser.looksLikeMix(query) &&
+            !com.mrboora.plate.data.Spelling.foundAll(query, local.map { "${it.brand} ${it.name}" })) didYouMean(query)
             // Not just the query with its last letters cut off ("zqxv bhindi thin" for "... thing").
             ?.takeUnless { query.trim().lowercase().startsWith(it.trim().lowercase()) } else null
     }
@@ -515,8 +519,20 @@ private fun AddFoodBody(
     ) { pad ->
         // Read here: the list builder below isn't a composable, so it can't read it itself.
         val country = LocalCountry.current
+        // Moving the list puts the keyboard away, so the results under it show (2.16.8 test: the
+        // keyboard hid the results, so it wasn't clear whether the search found anything).
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        val hideOnScroll = remember(keyboard, focus) {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y != 0f) { keyboard?.hide(); focus.clearFocus() }
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+            }
+        }
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad).imePadding(),
+            Modifier.fillMaxSize().padding(pad).imePadding().nestedScroll(hideOnScroll),
             state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -534,7 +550,7 @@ private fun AddFoodBody(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { if (!browsing) runOnline() }),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); if (!browsing) runOnline() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 )
                 // Opens with the keyboard up, ready to type (Design 1.2 audit, Dec 15).

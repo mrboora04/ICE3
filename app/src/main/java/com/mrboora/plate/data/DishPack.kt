@@ -33,8 +33,25 @@ class DishPack(private val context: Context) {
         val rawGrams: Float,
         val lines: List<Line>,
     ) {
+        /**
+         * Vitamins and minerals of the whole pot, from each ingredient's Health Canada food ([food] finds
+         * it by the line's plate_food name). Same rule as [Mix.micros]: a nutrient counts only when the
+         * lines that list it hold at least [Mix.KNOWN_SHARE] of the pot's calories (2.16.8 test: home
+         * recipes showed "no info").
+         */
+        fun potMicros(food: (String) -> FoodItem?): Map<String, Float> {
+            val known = lines.mapNotNull { l -> food(l.plateFood)?.takeIf { it.micros.isNotEmpty() && l.grams > 0f }?.let { l to it } }
+            val total = lines.sumOf { it.kcal.toDouble() }.toFloat().takeIf { it > 0f } ?: potKcal
+            if (total <= 0f) return emptyMap()
+            return known.flatMap { it.second.micros.keys }.toSet().mapNotNull { k ->
+                val with = known.filter { k in it.second.micros }
+                if (with.sumOf { it.first.kcal.toDouble() }.toFloat() < Mix.KNOWN_SHARE * total) return@mapNotNull null
+                k to with.sumOf { (l, f) -> (f.micros.getValue(k) * l.grams / 100f).toDouble() }.toFloat()
+            }.toMap()
+        }
+
         /** One portion of a pot made for [forPeople] (default: the recipe's own count). */
-        fun portion(forPeople: Int = servings): FoodItem {
+        fun portion(forPeople: Int = servings, potMicros: Map<String, Float> = emptyMap()): FoodItem {
             val n = forPeople.coerceAtLeast(1)
             return FoodItem(
                 name = name,
@@ -46,6 +63,7 @@ class DishPack(private val context: Context) {
                 perItem = true,
                 estimated = "kpcf",
                 origin = Sources.PLATE,
+                micros = potMicros.mapValues { it.value / n },
             )
         }
     }

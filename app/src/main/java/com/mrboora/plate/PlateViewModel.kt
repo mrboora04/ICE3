@@ -184,6 +184,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
             byKey[com.mrboora.plate.data.MicroFill.key(e)]?.toItem()
                 ?: FoodCatalog.foods.firstOrNull { it.name == e.name && it.micros.isNotEmpty() }
                 ?: (if (e.brand.isBlank()) canadian.byName(e.name) else null)
+                ?: dishPortions().firstOrNull { it.name == e.name && it.brand == e.brand && it.micros.isNotEmpty() }
         }
     }
 
@@ -580,6 +581,12 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
     /** Plate's home dishes (dish pack 1, premium), one portion each. */
     private val dishPack by lazy { com.mrboora.plate.data.DishPack(getApplication()) }
 
+    /** One portion of each home dish, with vitamins and minerals from its Health Canada ingredients. */
+    @Volatile private var dishPortionsCache: List<FoodItem>? = null
+    private fun dishPortions(): List<FoodItem> = dishPortionsCache ?: dishPack.all()
+        .map { d -> d.portion(potMicros = d.potMicros { canadian.byName(it) }) }
+        .also { dishPortionsCache = it }
+
     /**
      * "Not sure what to make?" for [meal] (premium, Dec 15): leftovers, your usual plates, then
      * home dishes, sized to what's left of today. Worked out from the diary on the phone.
@@ -608,7 +615,7 @@ class PlateViewModel(app: Application) : AndroidViewModel(app) {
         val pots = com.mrboora.plate.data.Leftovers.active(com.mrboora.plate.data.Leftovers.load(getApplication()), now)
         I.rank(
             meal, history, com.mrboora.plate.data.Leftovers.asIdeaPots(pots),
-            dishPack.all().map { it.portion() }, food, budget, proteinLow, now,
+            dishPortions(), food, budget, proteinLow, now,
         )
     }
 
