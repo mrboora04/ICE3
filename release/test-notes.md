@@ -1,7 +1,6 @@
 # Notes for the next test build (shown in the Update card on test builds)
 
-- Label form: "Save and add" fits on the screen, plus a "per 100 g" button
-- A typed barcode that isn't found takes you to "Add this food"
-- "+ Bowl" stays after your first bowl, and a new bowl no longer replaces your Katori
-- Move menu and "Remove" are easier to see; home dishes don't say "CA version"
-- Ideas: a banana alone isn't last night's dinner, favourites keep restaurant orders
+- Nutrients card counts the foods you logged before, and home recipes now have vitamins and minerals
+- Scrolling the Add food list puts the keyboard away so you can see the results
+- No "Did you mean" when the results already have what you typed ("mong dal")
+- Recipe ideas you've never had don't show "Your usual"; "2½ medium bananas"
