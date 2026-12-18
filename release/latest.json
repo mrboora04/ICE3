@@ -1,11 +1,11 @@
 {
-  "versionCode": 81,
-  "versionName": "2.16.7",
+  "versionCode": 82,
+  "versionName": "2.16.8",
   "notes": [
-    "Fixes the crash on opening in 2.16.6",
-    "Fixes from your 2.16.5 test: snacks and milk powder no longer shown as drinks, no 2000 g \"usual\" ideas, \"2 cups\"",
-    "Indian dishes like Moong Dal are weighed now: 1 cup is 250 g and your Katori shows"
+    "Label form: \"Save and add\" fits on the screen, plus a \"per 100 g\" button",
+    "A typed barcode that isn't found takes you to \"Add this food\"",
+    "\"+ Bowl\" stays after your first bowl, and a new bowl no longer replaces your Katori"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
-  "sha256": "fa83361d0de8f10c322210d90b36af674b58560ceb9014417a36a6159b68a145"
+  "sha256": "c0eea1fd0189296fa6eb042269441863cd61f4a99deff936745615822da96bb3"
 }
