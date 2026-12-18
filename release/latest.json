@@ -1,11 +1,11 @@
 {
-  "versionCode": 80,
-  "versionName": "2.16.6",
+  "versionCode": 81,
+  "versionName": "2.16.7",
   "notes": [
+    "Fixes the crash on opening in 2.16.6",
     "Fixes from your 2.16.5 test: snacks and milk powder no longer shown as drinks, no 2000 g \"usual\" ideas, \"2 cups\"",
-    "Indian dishes like Moong Dal are weighed now: 1 cup is 250 g and your Katori shows",
-    "Search: \"daal\" finds dal first, plain milk comes first, no \"Did you mean melon\" for Molson"
+    "Indian dishes like Moong Dal are weighed now: 1 cup is 250 g and your Katori shows"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
-  "sha256": "f8b6dde858b655777b81b6bb3044b956c9fe1420d9c92d8c5b685ad55d35841e"
+  "sha256": "fa83361d0de8f10c322210d90b36af674b58560ceb9014417a36a6159b68a145"
 }
