@@ -1,11 +1,11 @@
 {
-  "versionCode": 82,
-  "versionName": "2.16.8",
+  "versionCode": 83,
+  "versionName": "2.16.9",
   "notes": [
-    "Label form: \"Save and add\" fits on the screen, plus a \"per 100 g\" button",
-    "A typed barcode that isn't found takes you to \"Add this food\"",
-    "\"+ Bowl\" stays after your first bowl, and a new bowl no longer replaces your Katori"
+    "Nutrients card counts the foods you logged before, and home recipes now have vitamins and minerals",
+    "Scrolling the Add food list puts the keyboard away so you can see the results",
+    "No \"Did you mean\" when the results already have what you typed (\"mong dal\")"
   ],
   "apk": "https://raw.githubusercontent.com/mrboora04/ICE3/testing/release/Plate-test.apk",
-  "sha256": "c0eea1fd0189296fa6eb042269441863cd61f4a99deff936745615822da96bb3"
+  "sha256": "3d17f609dea99391ee7b60a045b21a4064eef9b9c8cbe6a5394fa2af9e55ae4a"
 }
